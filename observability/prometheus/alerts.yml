@@ -85,3 +85,16 @@ groups:
         annotations:
           summary: "API p95 latency is {{ $value | humanizeDuration }}"
           description: The 95th percentile of API latency has been above 500ms for 5 minutes.
+
+      # A balance its journal entries do not explain: money created or
+      # destroyed outside the ledger. Reconciliation reports it; a person
+      # decides the correction (a new journal), so it pages.
+      - alert: LedgerDiscrepancies
+        expr: max(finflow_ledger_discrepancies) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $value }} accounts disagree with the ledger"
+          description: >-
+            Reconciliation found balances that do not match their journal
+            entries; see the ledger_discrepancies table.

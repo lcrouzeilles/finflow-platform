@@ -81,22 +81,19 @@ public class Case05Lab {
 
     /**
      * Sum over every account of |balance - (credits - debits)| according to
-     * its completed ledger entries: money a lost update created or destroyed.
+     * the double-entry ledger: money a lost update created or destroyed.
      */
     @Bean
     LabInvariant balanceDrift() {
         return LabInvariant.sql("balance_drift", 5,
-                "Diferencia total entre los saldos y lo que explican sus movimientos", """
-                SELECT coalesce(sum(abs(a.balance - coalesce(c.total, 0) + coalesce(d.total, 0))), 0)
+                "Diferencia total entre los saldos y lo que explica el ledger", """
+                SELECT coalesce(sum(abs(a.balance - coalesce(l.total, 0))), 0)
                   FROM accounts a
-                  LEFT JOIN (SELECT destination_account_id AS id, sum(amount) AS total
-                               FROM transactions
-                              WHERE status = 'COMPLETED' AND destination_account_id IS NOT NULL
-                              GROUP BY destination_account_id) c ON c.id = a.id
-                  LEFT JOIN (SELECT source_account_id AS id, sum(amount) AS total
-                               FROM transactions
-                              WHERE status = 'COMPLETED' AND source_account_id IS NOT NULL
-                              GROUP BY source_account_id) d ON d.id = a.id
+                  LEFT JOIN (SELECT account_id,
+                                    sum(CASE direction WHEN 'CREDIT' THEN amount ELSE -amount END) AS total
+                               FROM journal_entries
+                              WHERE account_id IS NOT NULL
+                              GROUP BY account_id) l ON l.account_id = a.id
                 """);
     }
 

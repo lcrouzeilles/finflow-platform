@@ -14,6 +14,7 @@ import com.finflow.transaction_service.exception.InvalidTransferException;
 import com.finflow.transaction_service.repository.AccountRepository;
 import com.finflow.transaction_service.repository.OutboxEventRepository;
 import com.finflow.transaction_service.repository.TransactionRepository;
+import com.finflow.transaction_service.ledger.LedgerService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,6 +54,9 @@ class TransferServiceTest {
     @Mock
     private OutboxEventRepository outboxEventRepository;
 
+    @Mock
+    private LedgerService ledgerService;
+
     private TransferService transferService;
 
     private UUID sourceAccountId;
@@ -65,6 +69,7 @@ class TransferServiceTest {
                 accountRepository,
                 transactionRepository,
                 new OutboxTransferEventEmitter(outboxEventRepository, new ObjectMapper(), eventPublisher),
+                ledgerService,
                 new NoOpTransactionManager(),
                 new AccountLocker(accountRepository)
         );

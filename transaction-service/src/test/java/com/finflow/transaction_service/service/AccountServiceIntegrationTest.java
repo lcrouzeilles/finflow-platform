@@ -6,7 +6,9 @@ import com.finflow.transaction_service.domain.account.Account;
 import com.finflow.transaction_service.exception.OwnerNotFoundException;
 import com.finflow.transaction_service.repository.AccountRepository;
 import com.finflow.transaction_service.repository.OwnerRepository;
+import com.finflow.transaction_service.support.LedgerCleanup;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -32,8 +34,12 @@ class AccountServiceIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private OwnerRepository ownerRepository;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @BeforeEach
     void cleanDatabase() {
+        LedgerCleanup.deleteLedger(jdbcTemplate);
         accountRepository.deleteAll();
         ownerRepository.deleteAll();
     }

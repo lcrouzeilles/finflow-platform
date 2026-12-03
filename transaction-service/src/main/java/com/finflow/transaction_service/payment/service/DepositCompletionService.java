@@ -6,6 +6,9 @@ import com.finflow.transaction_service.domain.account.Account;
 import com.finflow.transaction_service.domain.outbox.OutboxEvent;
 import com.finflow.transaction_service.domain.transaction.Transaction;
 import com.finflow.transaction_service.exception.AccountNotFoundException;
+import com.finflow.transaction_service.ledger.Journal;
+import com.finflow.transaction_service.ledger.LedgerService;
+import com.finflow.transaction_service.ledger.SystemAccount;
 import com.finflow.transaction_service.payment.domain.Deposit;
 import com.finflow.transaction_service.payment.domain.DepositRepository;
 import com.finflow.transaction_service.payment.domain.DepositStatus;
@@ -67,6 +70,7 @@ public class DepositCompletionService {
     private final ReconciliationDiscrepancyRepository discrepancyRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
+    private final LedgerService ledgerService;
 
     public DepositCompletionService(
             DepositRepository depositRepository,
@@ -75,7 +79,8 @@ public class DepositCompletionService {
             OutboxEventRepository outboxEventRepository,
             ReconciliationDiscrepancyRepository discrepancyRepository,
             ApplicationEventPublisher eventPublisher,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            LedgerService ledgerService
     ) {
         this.depositRepository = depositRepository;
         this.accountRepository = accountRepository;
@@ -84,6 +89,7 @@ public class DepositCompletionService {
         this.discrepancyRepository = discrepancyRepository;
         this.eventPublisher = eventPublisher;
         this.objectMapper = objectMapper;
+        this.ledgerService = ledgerService;
     }
 
     /**
@@ -157,6 +163,8 @@ public class DepositCompletionService {
         );
         ledgerEntry.markAsCompleted();
         Transaction savedEntry = transactionRepository.save(ledgerEntry);
+        ledgerService.post(Journal.inbound(savedEntry.getId(), SystemAccount.STRIPE_CLEARING, account.getId(),
+                deposit.getAmount(), deposit.getCurrency()));
 
         deposit.markCompleted(savedEntry.getId(), paymentIntentId);
         depositRepository.save(deposit);

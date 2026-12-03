@@ -10,6 +10,7 @@ import com.finflow.transaction_service.exception.InvalidTransferException;
 import com.finflow.transaction_service.repository.AccountRepository;
 import com.finflow.transaction_service.repository.OwnerRepository;
 import com.finflow.transaction_service.repository.TransactionRepository;
+import com.finflow.transaction_service.support.LedgerCleanup;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +53,7 @@ class TransferServiceRollbackTest extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        LedgerCleanup.deleteLedger(jdbcTemplate);
         jdbcTemplate.update("DELETE FROM transactions");
         jdbcTemplate.update("DELETE FROM accounts");
         jdbcTemplate.update("DELETE FROM owners");

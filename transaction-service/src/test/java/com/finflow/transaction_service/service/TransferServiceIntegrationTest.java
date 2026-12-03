@@ -13,7 +13,9 @@ import com.finflow.transaction_service.repository.AccountRepository;
 import com.finflow.transaction_service.repository.OwnerRepository;
 import com.finflow.transaction_service.repository.TransactionRepository;
 import org.springframework.security.access.AccessDeniedException;
+import com.finflow.transaction_service.support.LedgerCleanup;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -48,8 +50,12 @@ class TransferServiceIntegrationTest extends AbstractIntegrationTest {
     private UUID sourceOwnerId;
     private UUID destinationOwnerId;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @BeforeEach
     void setUp() {
+        LedgerCleanup.deleteLedger(jdbcTemplate);
         transactionRepository.deleteAll();
         accountRepository.deleteAll();
         ownerRepository.deleteAll();

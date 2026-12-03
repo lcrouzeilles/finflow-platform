@@ -5,6 +5,9 @@ import com.finflow.transaction_service.domain.transaction.Transaction;
 import com.finflow.transaction_service.domain.transaction.TransactionType;
 import com.finflow.transaction_service.exception.AccountNotFoundException;
 import com.finflow.transaction_service.exception.IdempotencyKeyConflictException;
+import com.finflow.transaction_service.ledger.Journal;
+import com.finflow.transaction_service.ledger.LedgerService;
+import com.finflow.transaction_service.ledger.SystemAccount;
 import com.finflow.transaction_service.repository.AccountRepository;
 import com.finflow.transaction_service.repository.TransactionRepository;
 import org.slf4j.Logger;
@@ -41,6 +44,7 @@ public class WithdrawalService {
     private final AccountRepository accountRepository;
     private final TransactionRepository transactionRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final LedgerService ledgerService;
     private final TransactionTemplate transactionTemplate;
 
     public WithdrawalService(
@@ -48,12 +52,14 @@ public class WithdrawalService {
             AccountRepository accountRepository,
             TransactionRepository transactionRepository,
             ApplicationEventPublisher eventPublisher,
+            LedgerService ledgerService,
             PlatformTransactionManager transactionManager
     ) {
         this.balanceWithdrawal = balanceWithdrawal;
         this.accountRepository = accountRepository;
         this.transactionRepository = transactionRepository;
         this.eventPublisher = eventPublisher;
+        this.ledgerService = ledgerService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -100,6 +106,8 @@ public class WithdrawalService {
         Transaction entry = Transaction.withdrawal(accountId, amount, account.getCurrency(), idempotencyKey);
         entry.markAsCompleted();
         Transaction saved = transactionRepository.save(entry);
+        ledgerService.post(Journal.outbound(saved.getId(), accountId, SystemAccount.WITHDRAWALS_PAYABLE,
+                amount, saved.getCurrency()));
 
         eventPublisher.publishEvent(new WithdrawalCompletedEvent(saved.getId(), accountId));
 

@@ -75,6 +75,20 @@ public class TransactionServiceLabClient {
                 .body(JsonNode.class);
     }
 
+    /** A POST with a JSON body as LAB_ADMIN (who also holds ADMIN, for operator endpoints). */
+    public JsonNode post(String path, Object body) {
+        return service.post()
+                .uri(path)
+                .headers(h -> h.setBearerAuth(tokens.token(TokenProvider.Who.LAB_ADMIN)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .onStatus(HttpStatusCode::isError, (req, res) -> {
+                    throw mirror(res.getStatusCode(), res.getBody().readAllBytes());
+                })
+                .body(JsonNode.class);
+    }
+
     public JsonNode get(String path) {
         return service.get()
                 .uri(path)

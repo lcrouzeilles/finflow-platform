@@ -5,6 +5,7 @@ import com.finflow.transaction_service.domain.account.Account;
 import com.finflow.transaction_service.exception.AccountNotFoundException;
 import com.finflow.transaction_service.exception.IdempotencyKeyConflictException;
 import com.finflow.transaction_service.exception.InsufficientFundsException;
+import com.finflow.transaction_service.ledger.LedgerService;
 import com.finflow.transaction_service.repository.AccountRepository;
 import com.finflow.transaction_service.repository.TransactionRepository;
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,9 @@ class WithdrawalServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private LedgerService ledgerService;
 
     @Test
     void shouldDebitAndRecordTheWithdrawal() {
@@ -99,7 +103,7 @@ class WithdrawalServiceIntegrationTest extends AbstractIntegrationTest {
             default -> pessimistic;
         };
         WithdrawalService service = new WithdrawalService(balanceWithdrawal, accountRepository,
-                transactionRepository, eventPublisher, transactionManager);
+                transactionRepository, eventPublisher, ledgerService, transactionManager);
 
         UUID owner = UUID.randomUUID();
         UUID accountId = account(owner, "100.00");

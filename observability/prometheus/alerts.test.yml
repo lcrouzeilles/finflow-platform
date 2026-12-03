@@ -155,3 +155,25 @@ tests:
             exp_annotations:
               summary: API p95 latency is 955ms
               description: The 95th percentile of API latency has been above 500ms for 5 minutes.
+
+  # Two replicas export the same database count; it fires on the first sample.
+  - interval: 1m
+    input_series:
+      - series: 'finflow_ledger_discrepancies{instance="a"}'
+        values: '0 2 2'
+      - series: 'finflow_ledger_discrepancies{instance="b"}'
+        values: '0 2 2'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: LedgerDiscrepancies
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: LedgerDiscrepancies
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: 2 accounts disagree with the ledger
+              description: >-
+                Reconciliation found balances that do not match their journal
+                entries; see the ledger_discrepancies table.

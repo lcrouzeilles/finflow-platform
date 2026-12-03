@@ -5,6 +5,8 @@ import com.finflow.transaction_service.domain.transaction.Transaction;
 import com.finflow.transaction_service.domain.transaction.TransferRequest;
 import com.finflow.transaction_service.exception.IdempotencyKeyConflictException;
 import com.finflow.transaction_service.exception.InvalidTransferException;
+import com.finflow.transaction_service.ledger.Journal;
+import com.finflow.transaction_service.ledger.LedgerService;
 import com.finflow.transaction_service.repository.AccountRepository;
 import com.finflow.transaction_service.repository.TransactionRepository;
 import org.slf4j.Logger;
@@ -27,6 +29,7 @@ public class TransferService {
     private final AccountRepository accountRepository;
     private final TransactionRepository transactionRepository;
     private final TransferEventEmitter transferEventEmitter;
+    private final LedgerService ledgerService;
     private final TransactionTemplate transactionTemplate;
     private final AccountLocker accountLocker;
 
@@ -34,12 +37,14 @@ public class TransferService {
             AccountRepository accountRepository,
             TransactionRepository transactionRepository,
             TransferEventEmitter transferEventEmitter,
+            LedgerService ledgerService,
             PlatformTransactionManager transactionManager,
             AccountLocker accountLocker
     ) {
         this.accountRepository = accountRepository;
         this.transactionRepository = transactionRepository;
         this.transferEventEmitter = transferEventEmitter;
+        this.ledgerService = ledgerService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.accountLocker = accountLocker;
     }
@@ -119,6 +124,14 @@ public class TransferService {
         );
 
         Transaction savedTransaction = transactionRepository.save(transaction);
+
+        ledgerService.post(Journal.transfer(
+                savedTransaction.getId(),
+                request.sourceAccountId(),
+                request.destinationAccountId(),
+                request.amount(),
+                savedTransaction.getCurrency()
+        ));
 
         // In this same transaction: the event commits with the transfer.
         transferEventEmitter.emit(savedTransaction);

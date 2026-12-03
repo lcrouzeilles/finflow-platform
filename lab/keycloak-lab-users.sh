@@ -33,6 +33,7 @@ if ! "$kcadm" get users -r "$realm" -q username=lab-admin -q exact=true --fields
   "$kcadm" create users -r "$realm" -s username=lab-admin -s enabled=true -s emailVerified=true \
     -s email=lab-admin@example.com -s firstName=Lab -s lastName=Admin >/dev/null
   "$kcadm" set-password -r "$realm" --username lab-admin --new-password lab-admin
-  "$kcadm" add-roles -r "$realm" --uusername lab-admin --rolename USER --rolename LAB_ADMIN
   echo "Keycloak: created user lab-admin"
 fi
+# Also for a lab-admin created before it needed ADMIN (manual adjustments, case 6).
+"$kcadm" add-roles -r "$realm" --uusername lab-admin --rolename USER --rolename ADMIN --rolename LAB_ADMIN
