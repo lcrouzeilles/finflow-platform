@@ -15,4 +15,6 @@ export const CASE_PANELS = {
   5: { dashboard: 'finflow-lab-control', panels: [3, 4, 12, 11, 10, 9] },
   // Case 7: Hikari pool, latency, statuses, circuit breakers and Tomcat threads.
   7: { dashboard: 'finflow-lab-control', panels: [3, 11, 9, 10, 15, 16] },
+  // Case 9: latency by endpoint (the movements page), requests and pool.
+  9: { dashboard: 'finflow-lab-control', panels: [3, 4, 9, 8, 11, 12] },
 };

@@ -1,5 +1,6 @@
 package com.finflow.transaction_service.payment.event;
 
+import com.finflow.transaction_service.ledger.movements.MovementService;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Component;
@@ -28,6 +29,12 @@ public class DepositCacheListener {
 
         if (cache != null) {
             cache.evictIfPresent(event.accountId());
+        }
+
+        // The deposit is a new movement on the account's first page.
+        Cache movements = cacheManager.getCache(MovementService.CACHE);
+        if (movements != null) {
+            movements.evictIfPresent(event.accountId());
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.finflow.transaction_service.event;
 
+import com.finflow.transaction_service.ledger.movements.MovementService;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Component;
@@ -33,6 +34,13 @@ public class TransferCacheListener {
         if (cache != null) {
             cache.evictIfPresent(event.sourceAccountId());
             cache.evictIfPresent(event.destinationAccountId());
+        }
+
+        // The transfer is a new movement on both accounts' first page.
+        Cache movements = cacheManager.getCache(MovementService.CACHE);
+        if (movements != null) {
+            movements.evictIfPresent(event.sourceAccountId());
+            movements.evictIfPresent(event.destinationAccountId());
         }
     }
 }
