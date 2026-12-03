@@ -39,6 +39,8 @@ public class SecurityConfig {
                         .requestMatchers("/transfers/**", "/deposits/**")
                         .hasAnyRole("USER", "ADMIN")
                         .requestMatchers("/admin/**").hasRole("ADMIN")
+                        // Failure lab control; the routes exist only in the lab profile.
+                        .requestMatchers("/lab/**").hasRole("LAB_ADMIN")
                         .anyRequest().authenticated()
                 )
                 .oauth2ResourceServer(oauth2 ->

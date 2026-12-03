@@ -11,6 +11,10 @@
       {
         "name": "ADMIN",
         "description": "FinFlow administrator"
+      },
+      {
+        "name": "LAB_ADMIN",
+        "description": "Switches failure-lab breakpoints (lab profile only)"
       }
     ]
   },
@@ -30,6 +34,15 @@
       "webOrigins": [
         "http://localhost:8080"
       ]
+    },
+    {
+      "clientId": "finflow-lab",
+      "name": "FinFlow Lab Console",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true
     }
   ],
 
@@ -69,6 +82,25 @@
       "realmRoles": [
         "USER",
         "ADMIN"
+      ]
+    },
+    {
+      "username": "lab-admin",
+      "email": "lab-admin@example.com",
+      "firstName": "Lab",
+      "lastName": "Admin",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "lab-admin",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "USER",
+        "LAB_ADMIN"
       ]
     }
   ]

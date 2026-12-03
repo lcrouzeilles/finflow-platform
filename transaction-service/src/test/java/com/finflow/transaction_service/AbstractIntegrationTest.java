@@ -17,9 +17,13 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 public abstract class AbstractIntegrationTest {
 
+    // Every cached Spring context keeps its own connection pool open on this
+    // one server, so the default limit of 100 connections runs out as the
+    // number of distinct test configurations grows.
     @ServiceConnection
     static final PostgreSQLContainer POSTGRES =
-            new PostgreSQLContainer("postgres:16");
+            new PostgreSQLContainer("postgres:16")
+                    .withCommand("postgres", "-c", "max_connections=300");
 
     @ServiceConnection(name = "redis")
     static final GenericContainer<?> REDIS =
