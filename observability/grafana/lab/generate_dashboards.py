@@ -361,3 +361,140 @@ finder_vars = [{"name": "id", "label": "Transfer / journal id", "type": "textbox
 (OUT / "lab-transfer-finder.json").write_text(json.dumps(
     dashboard("finflow-lab-transfer-finder", "FinFlow Lab - transfer finder", b, finder_vars, ANNOTATIONS,
               time_from="now-1h"), indent=2) + "\n")
+
+# ---------------------------------------------------------------------------
+# One dashboard per case of the guide: its breakpoints over time, its damage
+# invariants, and the technical panels where its failure shows. The lab
+# console embeds these panels on each case page (panels.js, written below).
+# ---------------------------------------------------------------------------
+HTTP_RATE = 'sum by (status) (rate(http_server_requests_seconds_count{{job="transaction-service", uri="{uri}"}}[1m]))'
+HTTP_P95 = ('histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket'
+            '{{job="transaction-service", uri="{uri}"}}[1m])))')
+
+
+def case_header(board, number):
+    board.add({"type": "state-timeline", "title": f"Case {number}: breakpoints switched on", "datasource": PROM,
+               "targets": targets((f'max by (breakpoint) (finflow_lab_breakpoint_active{{case="{number}"}})',
+                                   "{{breakpoint}}")),
+               "fieldConfig": {"defaults": {"color": {"mode": "thresholds"},
+                                            "thresholds": {"mode": "absolute", "steps": [
+                                                {"color": "green", "value": None}, {"color": "red", "value": 1}]},
+                                            "mappings": [{"type": "value", "options": {
+                                                "0": {"text": "off"}, "1": {"text": "ON"}}}]},
+                               "overrides": []},
+               "options": {"showValue": "never", "mergeValues": True, "rowHeight": 0.8}}, 12, 8)
+    board.add(ts(f"Case {number}: damage (0 = correct)",
+                 (f'max by (invariant) (finflow_lab_invariant{{case="{number}"}})', "{{invariant}}"),
+                 desc="Damage measured by the service since the last baseline."), 12, 8)
+
+
+CASES = {
+    1: ("Lost messages (outbox)", [
+        ts("Outbox backlog", ("max(finflow_outbox_pending)", "pending"),
+           ("max(finflow_outbox_oldest_pending_age_seconds)", "oldest pending (s)")),
+        ts("Outbox publications per second", 'sum by (result) (rate(finflow_outbox_events_total[1m]))',
+           unit="ops", legend="{{result}}"),
+        ts("Kafka consumer lag", "sum by (consumergroup) (kafka_consumergroup_lag)", legend="{{consumergroup}}"),
+        ts("Transfers per second", HTTP_RATE.format(uri="/transfers"), unit="reqps", legend="{{status}}"),
+    ]),
+    2: ("Duplicate messages and DLQ", [
+        ts("Kafka consumer lag", "sum by (consumergroup, topic) (kafka_consumergroup_lag)",
+           legend="{{consumergroup}} / {{topic}}"),
+        ts("Messages sent to dead letter topics", 'sum by (topic) (increase(finflow_kafka_dead_letters_total[5m]))',
+           legend="{{topic}}"),
+        ts("Sagas by state", "max by (state) (finflow_saga_instances)", legend="{{state}}"),
+        ts("Consumer group members", "sum by (consumergroup) (kafka_consumergroup_members)",
+           legend="{{consumergroup}}"),
+    ]),
+    3: ("Sagas", [
+        ts("Sagas by state", "max by (state) (finflow_saga_instances)", legend="{{state}}"),
+        ts("Oldest unfinished saga", ("max(finflow_saga_oldest_pending_age_seconds)", "age"), unit="s"),
+        ts("External transfers per second", HTTP_RATE.format(uri="/external-transfers"), unit="reqps",
+           legend="{{status}}"),
+        ts("Outbox backlog", ("max(finflow_outbox_pending)", "pending")),
+    ]),
+    4: ("API idempotency", [
+        ts("Withdrawals by status", HTTP_RATE.format(uri="/accounts/{accountId}/withdrawals"), unit="reqps",
+           legend="{{status}}", desc="409 = original still running, 422 = key reused with another body."),
+        ts("Withdrawal p95", (HTTP_P95.format(uri="/accounts/{accountId}/withdrawals"), "p95"), unit="s"),
+        ts("External transfers by status", HTTP_RATE.format(uri="/external-transfers"), unit="reqps",
+           legend="{{status}}"),
+        ts("Console retries (withdrawal-retry)", 'sum by (outcome) (rate(lab_traffic_requests_total{action="withdrawal-retry"}[1m]))',
+           unit="reqps", legend="{{outcome}}"),
+    ]),
+    5: ("Concurrency and locking", [
+        ts("PostgreSQL locks by mode", 'sum by (mode) (pg_locks_count{datname="finflow"})', legend="{{mode}}"),
+        ts("Deadlocks (per 5 min)", ('increase(pg_stat_database_deadlocks{datname="finflow"}[5m])', "deadlocks")),
+        ts("Withdrawals by status", HTTP_RATE.format(uri="/accounts/{accountId}/withdrawals"), unit="reqps",
+           legend="{{status}}"),
+        ts("Transfers by status", HTTP_RATE.format(uri="/transfers"), unit="reqps", legend="{{status}}"),
+    ]),
+    6: ("Ledger and reconciliation", [
+        ts("Accounts that disagree with the ledger", ("max(finflow_ledger_discrepancies)", "discrepancies")),
+        ts("Unbalanced journals", ("max(finflow_ledger_unbalanced_journals)", "unbalanced")),
+        ts("Transfers and withdrawals", (f'sum(rate(http_server_requests_seconds_count{{job="transaction-service", uri=~"/transfers|/accounts/{{accountId}}/withdrawals", status="201"}}[1m]))', "money moves/s"),
+           unit="ops"),
+        ts("Firing ledger alert", ('max(ALERTS{alertname="LedgerDiscrepancies", alertstate="firing"}) or vector(0)', "firing")),
+    ]),
+    7: ("Resilience", [
+        ts("Database connections (Hikari)",
+           ('max(hikaricp_connections_active{job="transaction-service"})', "active"),
+           ('max(hikaricp_connections_pending{job="transaction-service"})', "waiting"),
+           ('max(hikaricp_connections_max{job="transaction-service"})', "max")),
+        ts("p95: deposits vs transfers",
+           (HTTP_P95.format(uri="/deposits"), "deposits (call Stripe)"),
+           (HTTP_P95.format(uri="/transfers"), "transfers (do not)"), unit="s"),
+        ts("Stripe circuit breaker (1 = state)", 'max by (state) (resilience4j_circuitbreaker_state{name="stripe-checkout"}) > 0',
+           legend="{{state}}"),
+        ts("Tomcat busy threads", ('max(tomcat_threads_busy_threads{job="transaction-service"})', "busy")),
+    ]),
+    8: ("Webhooks", [
+        ts("Bank webhooks by status", HTTP_RATE.format(uri="/webhooks/bank"), unit="reqps", legend="{{status}}",
+           desc="400 = signature rejected."),
+        ts("Sagas by state", "max by (state) (finflow_saga_instances)", legend="{{state}}"),
+        ts("Stripe webhooks by status", HTTP_RATE.format(uri="/webhooks/stripe"), unit="reqps", legend="{{status}}"),
+        ts("Oldest unfinished saga", ("max(finflow_saga_oldest_pending_age_seconds)", "age"), unit="s"),
+    ]),
+    9: ("Performance", [
+        ts("Movements p95", (HTTP_P95.format(uri="/accounts/{accountId}/movements"), "p95"), unit="s"),
+        ts("Movements per second", HTTP_RATE.format(uri="/accounts/{accountId}/movements"), unit="reqps",
+           legend="{{status}}"),
+        ts("Top queries by time (5 min)",
+           'topk(5, sum by (query) (rate(pg_stat_statements_seconds_total{datname="finflow"}[5m])))',
+           unit="s", legend="{{query}}"),
+        ts("Redis cache hit ratio",
+           ("rate(redis_keyspace_hits_total[1m]) / (rate(redis_keyspace_hits_total[1m]) + rate(redis_keyspace_misses_total[1m]))",
+            "hit ratio"), unit="percentunit"),
+    ]),
+    10: ("Observability", [
+        {"type": "timeseries", "title": "Service log lines with and without correlation id", "datasource": LOKI,
+         "targets": [{"refId": "A", "datasource": LOKI, "legendFormat": "with correlationId",
+                      "expr": 'sum(count_over_time({service="transaction-service"} | correlationId!="" [1m]))'},
+                     {"refId": "B", "datasource": LOKI, "legendFormat": "without",
+                      "expr": 'sum(count_over_time({service="transaction-service", level=~".+"} | correlationId="" [1m]))'}],
+         "fieldConfig": {"defaults": {"min": 0}, "overrides": []}},
+        ts("Outbox publications per second", 'sum by (result) (rate(finflow_outbox_events_total[1m]))',
+           unit="ops", legend="{{result}}"),
+        ts("Oldest unfinished saga", ("max(finflow_saga_oldest_pending_age_seconds)", "age"), unit="s"),
+        ts("Firing alerts", ('count(ALERTS{alertstate="firing"}) or vector(0)', "firing")),
+    ]),
+}
+
+case_panels = {}
+for number, (title, panels) in CASES.items():
+    b = Board()
+    case_header(b, number)
+    for panel in panels:
+        b.add(panel, 12, 8)
+    uid = f"finflow-lab-case-{number:02d}"
+    (OUT / f"lab-case-{number:02d}.json").write_text(json.dumps(
+        dashboard(uid, f"FinFlow Lab - case {number}: {title}", b, annotations=ANNOTATIONS), indent=2) + "\n")
+    case_panels[number] = {"dashboard": uid, "panels": [p["id"] for p in b.panels]}
+
+console_panels = OUT.parents[3] / "lab-console" / "src" / "main" / "resources" / "static" / "panels.js"
+console_panels.write_text(
+    "// Generated by observability/grafana/lab/generate_dashboards.py: the Grafana\n"
+    "// panels each case page embeds (its case dashboard), by case number.\n"
+    "export const CASE_PANELS = " + json.dumps(
+        {"default": {"dashboard": "finflow-lab-control", "panels": [3, 4, 8, 9, 10, 11]},
+         **{str(k): v for k, v in case_panels.items()}}, indent=2) + ";\n", encoding="utf-8")
