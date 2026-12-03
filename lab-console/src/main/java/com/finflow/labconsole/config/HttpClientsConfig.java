@@ -67,6 +67,16 @@ public class HttpClientsConfig {
     }
 
     @Bean
+    RestClient lokiRestClient() {
+        return client(properties.lokiUrl());
+    }
+
+    @Bean
+    RestClient tempoRestClient() {
+        return client(properties.tempoUrl());
+    }
+
+    @Bean
     RestClient prometheusRestClient() {
         return client(properties.prometheusUrl());
     }

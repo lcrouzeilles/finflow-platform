@@ -1,5 +1,8 @@
 package com.finflow.transaction_service.ledger;
 
+import io.micrometer.tracing.Span;
+import io.micrometer.tracing.Tracer;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -18,10 +21,15 @@ import java.util.UUID;
 @Service
 public class LedgerService {
 
-    private final JdbcTemplate jdbc;
+    /** Span attribute with the journal id: the transaction or external transfer id. */
+    public static final String SPAN_TAG = "finflow.journal.id";
 
-    public LedgerService(JdbcTemplate jdbc) {
+    private final JdbcTemplate jdbc;
+    private final ObjectProvider<Tracer> tracer;
+
+    public LedgerService(JdbcTemplate jdbc, ObjectProvider<Tracer> tracer) {
         this.jdbc = jdbc;
+        this.tracer = tracer;
     }
 
     /**
@@ -35,6 +43,7 @@ public class LedgerService {
         if (!problems.isEmpty()) {
             throw new IllegalStateException("Refusing to post journal " + journal.id() + ": " + problems);
         }
+        tagCurrentSpan(journal);
         Timestamp now = Timestamp.from(Instant.now());
         jdbc.batchUpdate("""
                 INSERT INTO journal_entries
@@ -50,6 +59,18 @@ public class LedgerService {
             statement.setString(7, journal.currency());
             statement.setTimestamp(8, now);
         });
+    }
+
+    /**
+     * Makes the request's trace findable by the id of the money movement it
+     * made (Tempo: {@code { span.finflow.journal.id = "<id>" }}).
+     */
+    private void tagCurrentSpan(Journal journal) {
+        Tracer current = tracer.getIfAvailable();
+        Span span = current == null ? null : current.currentSpan();
+        if (span != null) {
+            span.tag(SPAN_TAG, journal.id().toString());
+        }
     }
 
     /** Credits minus debits of a customer account: what its balance must be. */

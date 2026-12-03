@@ -60,6 +60,7 @@ public class OutboxEventPublisher {
     private final Map<String, OutboxEventRelay> relays;
     private final ObservationRegistry observationRegistry;
     private final OutboxPublishGate gate;
+    private final OutboxTracePropagation propagation;
 
     private final Counter publishedCounter;
     private final Counter failedCounter;
@@ -72,7 +73,8 @@ public class OutboxEventPublisher {
             List<OutboxEventRelay> relays,
             MeterRegistry meterRegistry,
             ObservationRegistry observationRegistry,
-            OutboxPublishGate gate
+            OutboxPublishGate gate,
+            OutboxTracePropagation propagation
     ) {
         this.claimer = claimer;
         this.statusService = statusService;
@@ -82,6 +84,7 @@ public class OutboxEventPublisher {
         ));
         this.observationRegistry = observationRegistry;
         this.gate = gate;
+        this.propagation = propagation;
 
         this.publishedCounter = counter(meterRegistry, RESULT_PUBLISHED);
         this.failedCounter = counter(meterRegistry, RESULT_FAILED);
@@ -120,8 +123,9 @@ public class OutboxEventPublisher {
 
         for (OutboxEvent event : events) {
             // Log lines about this event carry the originating request's id.
-            if (event.getCorrelationId() != null) {
-                MDC.put(CorrelationIdFilter.MDC_KEY, event.getCorrelationId());
+            String correlationId = propagation.correlationId(event);
+            if (correlationId != null) {
+                MDC.put(CorrelationIdFilter.MDC_KEY, correlationId);
             }
             try {
                 if (!publish(event)) {
@@ -149,7 +153,7 @@ public class OutboxEventPublisher {
 
         try {
             publishObservation(event).observeChecked(
-                    () -> relay.publishAndAwait(event.getPayload(), event.getCorrelationId())
+                    () -> relay.publishAndAwait(event.getPayload(), propagation.correlationId(event))
             );
 
         } catch (InterruptedException exception) {
@@ -175,7 +179,7 @@ public class OutboxEventPublisher {
      */
     private Observation publishObservation(OutboxEvent event) {
         ReceiverContext<OutboxEvent> context = new ReceiverContext<>(
-                (carrier, key) -> TRACE_PARENT.equals(key) ? carrier.getTraceParent() : null
+                (carrier, key) -> TRACE_PARENT.equals(key) ? propagation.traceParent(carrier) : null
         );
         context.setCarrier(event);
 

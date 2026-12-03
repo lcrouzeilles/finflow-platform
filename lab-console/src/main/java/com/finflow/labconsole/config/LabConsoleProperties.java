@@ -19,6 +19,8 @@ import java.time.Duration;
  * @param grafanaPassword       its password
  * @param grafanaPublicUrl      Grafana as the browser reaches it, for embedded panels
  * @param prometheusUrl         Prometheus' query API, for the live pulse
+ * @param lokiUrl               Loki's query API, for case 10
+ * @param tempoUrl              Tempo's query API, for case 10
  * @param stripeWebhookSecret   signs the simulated Stripe webhooks that fund accounts
  * @param bankWebhookSecret     signs the simulated bank webhooks (case 8)
  * @param requestTimeout        read timeout of every call the console makes
@@ -35,6 +37,8 @@ public record LabConsoleProperties(
         String grafanaPassword,
         String grafanaPublicUrl,
         String prometheusUrl,
+        String lokiUrl,
+        String tempoUrl,
         String stripeWebhookSecret,
         String bankWebhookSecret,
         Duration requestTimeout

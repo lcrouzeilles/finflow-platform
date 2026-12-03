@@ -48,7 +48,8 @@ class OutboxEventPublisherDrainTest {
                 List.of(relay),
                 new SimpleMeterRegistry(),
                 ObservationRegistry.NOOP,
-                new OutboxPublishGate()
+                new OutboxPublishGate(),
+                new OutboxTracePropagation()
         );
     }
 

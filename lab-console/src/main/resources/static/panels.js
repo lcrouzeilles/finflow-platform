@@ -17,4 +17,6 @@ export const CASE_PANELS = {
   7: { dashboard: 'finflow-lab-control', panels: [3, 11, 9, 10, 15, 16] },
   // Case 9: latency by endpoint (the movements page), requests and pool.
   9: { dashboard: 'finflow-lab-control', panels: [3, 4, 9, 8, 11, 12] },
+  // Case 10: requests and statuses; the trace itself is in Tempo, the logs in the logs dashboard.
+  10: { dashboard: 'finflow-lab-control', panels: [3, 4, 8, 10, 14, 13] },
 };

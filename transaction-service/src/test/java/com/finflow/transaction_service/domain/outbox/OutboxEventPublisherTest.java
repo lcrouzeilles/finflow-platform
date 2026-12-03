@@ -7,6 +7,7 @@ import com.finflow.transaction_service.event.TransferEventProducer;
 import com.finflow.transaction_service.service.OutboxEventClaimer;
 import com.finflow.transaction_service.service.OutboxEventPublisher;
 import com.finflow.transaction_service.service.OutboxPublishGate;
+import com.finflow.transaction_service.service.OutboxTracePropagation;
 import com.finflow.transaction_service.service.OutboxEventStatusService;
 import com.finflow.transaction_service.service.TransferOutboxRelay;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -58,7 +59,8 @@ class OutboxEventPublisherTest {
                 List.of(new TransferOutboxRelay(producer, new ObjectMapper())),
                 meterRegistry,
                 ObservationRegistry.NOOP,
-                new OutboxPublishGate()
+                new OutboxPublishGate(),
+                new OutboxTracePropagation()
         );
     }
 

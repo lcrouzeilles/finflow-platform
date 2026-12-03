@@ -332,3 +332,32 @@ log_vars = [
 (OUT / "lab-logs.json").write_text(json.dumps(
     dashboard("finflow-lab-logs", "FinFlow Lab - logs", b, log_vars, ANNOTATIONS, time_from="now-15m"),
     indent=2) + "\n")
+
+# ---------------------------------------------------------------------------
+# Transfer finder (case 10): everything known about one money movement
+# ---------------------------------------------------------------------------
+TEMPO = {"type": "tempo", "uid": "tempo"}
+b = Board()
+b.add({"type": "text", "title": "How to read this",
+       "options": {"mode": "markdown", "content":
+           "Paste a transfer, withdrawal or external transfer id. The trace is found by the span attribute "
+           "`finflow.journal.id` that the ledger sets; the logs by the id in their text. With propagation "
+           "intact one trace runs from the gateway through the outbox publication, the Kafka consumer and the "
+           "bank call, and every log line carries the same correlationId."}}, 24, 4)
+b.add({"type": "table", "title": "Traces with this id", "datasource": TEMPO,
+       "targets": [{"refId": "A", "datasource": TEMPO, "queryType": "traceql", "limit": 20,
+                    "query": '{ span.finflow.journal.id = "$id" }'}],
+       "options": {"showHeader": True}}, 24, 7)
+b.add({"type": "logs", "title": "Log lines with this id", "datasource": LOKI,
+       "targets": [{"refId": "A", "datasource": LOKI, "expr": '{service=~".+"} |= "$id"'}],
+       "options": {"showTime": True, "wrapLogMessage": True, "sortOrder": "Ascending",
+                   "enableLogDetails": True, "dedupStrategy": "none"}}, 24, 16)
+b.add({"type": "timeseries", "title": "Unfinished sagas: oldest age", "datasource": PROM,
+       "targets": targets(("max(finflow_saga_oldest_pending_age_seconds)", "oldest unfinished saga")),
+       "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []}}, 12, 8)
+b.add(ts("Sagas by state", "max by (state) (finflow_saga_instances)", legend="{{state}}"), 12, 8)
+finder_vars = [{"name": "id", "label": "Transfer / journal id", "type": "textbox", "query": "",
+                "current": {"text": "", "value": ""}}]
+(OUT / "lab-transfer-finder.json").write_text(json.dumps(
+    dashboard("finflow-lab-transfer-finder", "FinFlow Lab - transfer finder", b, finder_vars, ANNOTATIONS,
+              time_from="now-1h"), indent=2) + "\n")

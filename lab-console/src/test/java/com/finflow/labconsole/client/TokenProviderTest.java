@@ -68,7 +68,8 @@ class TokenProviderTest {
                 new LabConsoleProperties.Keycloak("http://keycloak/token", "localhost:8081", "finflow-lab",
                         "demo-user", "demo-user", "lab-admin", "lab-admin"),
                 "http://toxiproxy", "http://fake-bank", "http://grafana", "admin", "admin", "http://localhost:3000",
-                "http://prometheus", "whsec_test", "bank_test", Duration.ofSeconds(5));
+                "http://prometheus", "http://loki", "http://tempo", "whsec_test", "bank_test",
+                Duration.ofSeconds(5));
     }
 
     static final class MutableClock extends Clock {

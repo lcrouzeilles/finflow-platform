@@ -71,6 +71,10 @@ public class SagaOrchestrator {
         this.jdbc = jdbc;
         this.payoutTimeout = payoutTimeout;
 
+        Gauge.builder("finflow.saga.oldest.pending.age", this, SagaOrchestrator::oldestPendingAgeSeconds)
+                .description("Seconds since the oldest unfinished saga last moved (0 when none)")
+                .baseUnit("seconds")
+                .register(meterRegistry);
         for (ExternalTransfer.State state : ExternalTransfer.State.values()) {
             Gauge.builder("finflow.saga.instances", this, self -> self.count(state))
                     .description("External-transfer sagas by state")
@@ -145,6 +149,14 @@ public class SagaOrchestrator {
                 transfer.getBeneficiaryAccount());
         outboxEventRepository.save(new OutboxEvent(command.eventId(), "EXTERNAL_TRANSFER", transfer.getId(),
                 PAYOUT_EVENT_TYPE, objectMapper.writeValueAsString(command)));
+    }
+
+    private double oldestPendingAgeSeconds() {
+        Double age = jdbc.queryForObject("""
+                SELECT coalesce(extract(epoch FROM now() - min(updated_at)), 0) FROM external_transfers
+                 WHERE state IN ('DEBITED', 'PAYOUT_REQUESTED', 'COMPENSATING')
+                """, Double.class);
+        return age == null ? 0 : age;
     }
 
     private double count(ExternalTransfer.State state) {

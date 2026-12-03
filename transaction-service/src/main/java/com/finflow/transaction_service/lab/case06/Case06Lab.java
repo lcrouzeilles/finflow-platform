@@ -9,8 +9,10 @@ import com.finflow.transaction_service.ledger.AdjustmentService;
 import com.finflow.transaction_service.ledger.Journal;
 import com.finflow.transaction_service.ledger.LedgerService;
 import com.finflow.transaction_service.repository.AccountRepository;
+import io.micrometer.tracing.Tracer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.CacheManager;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
@@ -79,8 +81,8 @@ public class Case06Lab {
 
     @Bean
     @Primary
-    LedgerService labLedgerService(JdbcTemplate jdbc, LabBreakpoints breakpoints) {
-        return new LedgerService(jdbc) {
+    LedgerService labLedgerService(JdbcTemplate jdbc, LabBreakpoints breakpoints, ObjectProvider<Tracer> tracer) {
+        return new LedgerService(jdbc, tracer) {
             @Override
             public void post(Journal journal) {
                 if (breakpoints.isOn(SKIP_ENTRIES)) {

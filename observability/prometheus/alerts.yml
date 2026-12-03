@@ -98,3 +98,27 @@ groups:
           description: >-
             Reconciliation found balances that do not match their journal
             entries; see the ledger_discrepancies table.
+
+      # A transfer to another bank has had its money taken and no outcome
+      # for 10 minutes: the payout service, the bank or the orchestrator is
+      # stuck. The customer sees a debit with no result.
+      - alert: SagaStuck
+        expr: max(finflow_saga_oldest_pending_age_seconds) > 600
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "An external transfer has been unfinished for {{ $value | humanizeDuration }}"
+          description: >-
+            Its debit is committed but the payout has no outcome; check the
+            payout consumer, the bank and finflow_saga_instances.
+
+      # A message exhausted its retries and went to a dead letter topic:
+      # something needs a person to look at it.
+      - alert: KafkaDeadLetters
+        expr: sum by (topic) (increase(finflow_kafka_dead_letters_total[10m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Messages from {{ $labels.topic }} went to the dead letter topic"
+          description: A listener gave up on messages after its retries; inspect the -dlt topic.
