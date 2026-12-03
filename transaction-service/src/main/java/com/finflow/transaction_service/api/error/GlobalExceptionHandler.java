@@ -2,6 +2,8 @@ package com.finflow.transaction_service.api.error;
 
 import com.finflow.transaction_service.exception.AccountNotFoundException;
 import com.finflow.transaction_service.exception.IdempotencyKeyConflictException;
+import com.finflow.transaction_service.idempotency.IdempotencyKeyMismatchException;
+import com.finflow.transaction_service.idempotency.IdempotencyRequestInProgressException;
 import com.finflow.transaction_service.exception.InsufficientFundsException;
 import com.finflow.transaction_service.exception.InvalidTransferException;
 import com.finflow.transaction_service.exception.OutboxEventNotFoundException;
@@ -293,6 +295,24 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(OutboxEventNotRetryableException.class)
     public ResponseEntity<ApiErrorResponse> handleOutboxEventNotRetryableException(
             OutboxEventNotRetryableException exception,
+            HttpServletRequest request
+    ) {
+        return respond(HttpStatus.CONFLICT, exception.getMessage(), request);
+    }
+
+    /** The key was used before with another body: the client has a bug. */
+    @ExceptionHandler(IdempotencyKeyMismatchException.class)
+    public ResponseEntity<ApiErrorResponse> handleIdempotencyKeyMismatch(
+            IdempotencyKeyMismatchException exception,
+            HttpServletRequest request
+    ) {
+        return respond(HttpStatus.UNPROCESSABLE_CONTENT, exception.getMessage(), request);
+    }
+
+    /** The original request with this key has not finished: retry later. */
+    @ExceptionHandler(IdempotencyRequestInProgressException.class)
+    public ResponseEntity<ApiErrorResponse> handleIdempotencyRequestInProgress(
+            IdempotencyRequestInProgressException exception,
             HttpServletRequest request
     ) {
         return respond(HttpStatus.CONFLICT, exception.getMessage(), request);

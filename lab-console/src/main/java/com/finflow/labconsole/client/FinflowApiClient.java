@@ -30,17 +30,20 @@ import java.util.UUID;
 public class FinflowApiClient {
 
     private final RestClient gateway;
+    private final RestClient impatientGateway;
     private final TokenProvider tokens;
     private final ObjectMapper objectMapper;
     private final String stripeWebhookSecret;
 
     public FinflowApiClient(
             @Qualifier("gatewayRestClient") RestClient gateway,
+            @Qualifier("impatientGatewayRestClient") RestClient impatientGateway,
             TokenProvider tokens,
             ObjectMapper objectMapper,
             LabConsoleProperties properties
     ) {
         this.gateway = gateway;
+        this.impatientGateway = impatientGateway;
         this.tokens = tokens;
         this.objectMapper = objectMapper;
         this.stripeWebhookSecret = properties.stripeWebhookSecret();
@@ -55,14 +58,19 @@ public class FinflowApiClient {
      * body sends none.
      */
     public ApiCall call(HttpMethod method, String path, Object body, Map<String, String> headers) {
-        return exchange(method, path, body, headers, true);
+        return exchange(gateway, method, path, body, headers, true);
     }
 
     private ApiCall exchange(HttpMethod method, String path, Object body, Map<String, String> headers,
                              boolean authenticated) {
+        return exchange(gateway, method, path, body, headers, authenticated);
+    }
+
+    private ApiCall exchange(RestClient client, HttpMethod method, String path, Object body,
+                             Map<String, String> headers, boolean authenticated) {
         long start = System.nanoTime();
         try {
-            RestClient.RequestBodySpec request = gateway.method(method)
+            RestClient.RequestBodySpec request = client.method(method)
                     .uri(path)
                     .headers(h -> {
                         if (authenticated) {
@@ -125,6 +133,12 @@ public class FinflowApiClient {
     public ApiCall withdraw(UUID accountId, BigDecimal amount, String idempotencyKey) {
         return call(HttpMethod.POST, "/accounts/" + accountId + "/withdrawals", Map.of("amount", amount),
                 Map.of("Idempotency-Key", idempotencyKey));
+    }
+
+    /** A withdrawal from a client that gives up after 1 second (case 4). */
+    public ApiCall withdrawImpatiently(UUID accountId, BigDecimal amount, String idempotencyKey) {
+        return exchange(impatientGateway, HttpMethod.POST, "/accounts/" + accountId + "/withdrawals",
+                Map.of("amount", amount), Map.of("Idempotency-Key", idempotencyKey), true);
     }
 
     public ApiCall requestDeposit(UUID accountId, BigDecimal amount, String idempotencyKey) {

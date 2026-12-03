@@ -106,7 +106,7 @@ public class BreakpointController {
     @PostMapping("/invariants/baseline")
     public JsonNode recordBaseline() {
         JsonNode result = lab.post("/lab/invariants/baseline");
-        annotations.annotate("Daño actual tomado como línea base", "baseline");
+        annotations.annotate("DaÃ±o actual tomado como lÃ­nea base", "baseline");
         return result;
     }
 

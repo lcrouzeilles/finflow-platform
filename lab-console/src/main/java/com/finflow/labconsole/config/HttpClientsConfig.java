@@ -30,6 +30,15 @@ public class HttpClientsConfig {
         return client(properties.gatewayUrl());
     }
 
+    /**
+     * The gateway with a 1 second read timeout: a client that gives up
+     * early and retries, as in case 4.
+     */
+    @Bean
+    RestClient impatientGatewayRestClient() {
+        return client(properties.gatewayUrl(), Duration.ofSeconds(1));
+    }
+
     @Bean
     RestClient transactionServiceRestClient() {
         return client(properties.transactionServiceUrl());
@@ -63,6 +72,10 @@ public class HttpClientsConfig {
     }
 
     private RestClient client(String baseUrl) {
+        return client(baseUrl, properties.requestTimeout());
+    }
+
+    private RestClient client(String baseUrl, Duration readTimeout) {
         // HTTP/1.1: the JDK client's cleartext HTTP/2 upgrade is reset by
         // Keycloak, and nothing here benefits from HTTP/2.
         HttpClient httpClient = HttpClient.newBuilder()
@@ -70,7 +83,7 @@ public class HttpClientsConfig {
                 .connectTimeout(Duration.ofSeconds(3))
                 .build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
-        factory.setReadTimeout(properties.requestTimeout());
+        factory.setReadTimeout(readTimeout);
         return RestClient.builder()
                 .baseUrl(baseUrl)
                 .requestFactory(factory)
