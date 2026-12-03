@@ -24,4 +24,9 @@ public class NetworkFaultsConfig {
     NetworkFault stripeLatency() {
         return NetworkFault.latency("stripe.latency-ms", "stripe");
     }
+
+    @Bean
+    NetworkFault bankLatency() {
+        return NetworkFault.latency("bank.latency-ms", "bank");
+    }
 }

@@ -14,7 +14,7 @@ import org.springframework.util.backoff.ExponentialBackOff;
 /**
  * What a listener does with a message it cannot process: retry it a few
  * times with exponential backoff (0.5s, 1s, 2s, 4s), then move it to the
- * dead letter topic {@code <topic>.DLT} and carry on with the next one. A
+ * dead letter topic {@code <topic>-dlt} and carry on with the next one. A
  * message that always fails (a poison message) never blocks its partition.
  *
  * <p>Counted as {@code finflow_kafka_dead_letters_total{topic}}.
@@ -33,7 +33,7 @@ public class KafkaErrorHandlingConfig {
         backOff.setMaxAttempts(4);
         return new DefaultErrorHandler((record, exception) -> {
             meterRegistry.counter(METRIC_DEAD_LETTERS, "topic", record.topic()).increment();
-            log.error("Message at {}-{}@{} failed after its retries; moved to {}.DLT: {}",
+            log.error("Message at {}-{}@{} failed after its retries; moved to {}-dlt: {}",
                     record.topic(), record.partition(), record.offset(), record.topic(), exception.getMessage());
             deadLetters.accept(record, exception);
         }, backOff);
