@@ -1,0 +1,19 @@
+# Lab dashboard providers: the normal FinFlow folder (from the shared
+# provisioning directory, mounted as in the normal stack) and the
+# FinFlow Lab folder.
+apiVersion: 1
+
+providers:
+  - name: finflow
+    folder: FinFlow
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards
+
+  - name: finflow-lab
+    folder: FinFlow Lab
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/lab/dashboards

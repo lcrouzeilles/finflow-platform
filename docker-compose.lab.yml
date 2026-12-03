@@ -1,0 +1,132 @@
+# Failure lab: the stack from docker-compose.yml with Stripe replaced by
+# WireMock (perf/docker-compose.perf.yml), the transaction service in the
+# lab profile, network faults through Toxiproxy, and database, Kafka, Redis
+# and log observability. Start it with lab/lab.sh, which combines the three
+# files from the repository root:
+#
+#   docker compose -f docker-compose.yml -f perf/docker-compose.perf.yml \
+#     -f docker-compose.lab.yml up -d --build
+#
+# This file is one of the only two places allowed to activate the lab
+# profile (the other is k8s/overlays/lab); CI fails if it appears anywhere
+# else, and the service refuses to start with it next to a production
+# profile.
+
+services:
+  transaction-service:
+    environment:
+      SPRING_PROFILES_ACTIVE: docker,lab
+      # Database, cache and Stripe are reached through Toxiproxy so the lab
+      # can add latency or cut connections (case 7). Kafka is not proxied:
+      # clients reconnect to the advertised broker address, bypassing a proxy.
+      SPRING_DATASOURCE_URL: jdbc:postgresql://toxiproxy:15432/finflow
+      SPRING_DATA_REDIS_HOST: toxiproxy
+      SPRING_DATA_REDIS_PORT: "16379"
+      STRIPE_API_BASE: http://toxiproxy:18081
+    depends_on:
+      toxiproxy:
+        condition: service_started
+
+  postgres:
+    # pg_stat_statements for per-query timings, and lock waits, deadlocks
+    # and slow statements in the server log (cases 5 and 9).
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - pg_stat_statements.track=all
+      - -c
+      - track_io_timing=on
+      - -c
+      - log_lock_waits=on
+      - -c
+      - deadlock_timeout=1s
+      - -c
+      - log_min_duration_statement=200
+
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    container_name: finflow-toxiproxy
+    command: [ "-host=0.0.0.0", "-config=/config/toxiproxy.json", "-proxy-metrics", "-runtime-metrics" ]
+    # The API (and /metrics) on localhost only: it can break every connection.
+    ports:
+      - "127.0.0.1:${TOXIPROXY_PORT:-8474}:8474"
+    volumes:
+      - ./lab/toxiproxy.json:/config/toxiproxy.json:ro
+    depends_on:
+      - postgres
+      - redis
+      - fake-stripe
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.18.1
+    container_name: finflow-postgres-exporter
+    command:
+      - --collector.stat_statements
+      - --collector.stat_statements.include_query
+      - --collector.stat_statements.query_length=150
+      - --collector.long_running_transactions
+    environment:
+      # Direct connection, not through Toxiproxy: injected faults must not
+      # blind the monitoring.
+      DATA_SOURCE_URI: postgres:5432/finflow?sslmode=disable
+      DATA_SOURCE_USER: ${DB_USERNAME}
+      DATA_SOURCE_PASS: ${DB_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.9.0
+    container_name: finflow-kafka-exporter
+    command: [ "--kafka.server=kafka:9092" ]
+    restart: on-failure
+    depends_on:
+      - kafka
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.74.0
+    container_name: finflow-redis-exporter
+    environment:
+      REDIS_ADDR: redis://redis:6379
+    depends_on:
+      - redis
+
+  loki:
+    image: grafana/loki:3.5.3
+    container_name: finflow-loki
+    command: [ "-config.file=/etc/loki/loki.yaml" ]
+    volumes:
+      - ./observability/loki/loki.yaml:/etc/loki/loki.yaml:ro
+
+  # Ships every finflow-* container's log lines to Loki, with the traceId
+  # and correlationId of the JSON (ECS) lines kept as searchable metadata.
+  promtail:
+    image: grafana/promtail:3.5.3
+    container_name: finflow-promtail
+    command: [ "-config.file=/etc/promtail/promtail.yaml" ]
+    volumes:
+      - ./observability/promtail/promtail.yaml:/etc/promtail/promtail.yaml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+
+  prometheus:
+    command:
+      - --config.file=/etc/prometheus/prometheus.lab.yml
+      - --storage.tsdb.path=/prometheus
+
+  grafana:
+    environment:
+      # Lab provisioning: Loki next to Prometheus and Tempo (logs <-> traces),
+      # and the "FinFlow Lab" dashboard folder besides the normal one.
+      GF_PATHS_PROVISIONING: /etc/grafana/lab/provisioning
+      # The lab-control dashboard embeds the lab console's switches in an
+      # HTML panel, and the console embeds Grafana panels.
+      GF_PANELS_DISABLE_SANITIZE_HTML: "true"
+      GF_SECURITY_ALLOW_EMBEDDING: "true"
+    volumes:
+      - ./observability/grafana/lab:/etc/grafana/lab:ro
+    depends_on:
+      - loki

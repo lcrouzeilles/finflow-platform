@@ -5,6 +5,8 @@
 #   k8s/deploy.sh               build the images and apply everything
 #   SKIP_BUILD=1 k8s/deploy.sh  reuse the images already built
 #   OVERLAY=perf k8s/deploy.sh  Stripe replaced by WireMock, for perf/run.sh (TARGET=k8s)
+#   OVERLAY=lab k8s/deploy.sh   the failure lab (perf plus lab profile, Toxiproxy,
+#                               exporters and logs), see lab/lab.sh
 #
 # Remove everything with: kubectl --context docker-desktop delete namespace finflow
 #
@@ -21,7 +23,7 @@ cd "$root"
 context="${KUBE_CONTEXT:-docker-desktop}"
 namespace=finflow
 overlay="${OVERLAY:-local}"
-case "$overlay" in local|perf) ;; *) echo "OVERLAY must be local or perf" >&2; exit 2;; esac
+case "$overlay" in local|perf|lab) ;; *) echo "OVERLAY must be local, perf or lab" >&2; exit 2;; esac
 
 k() { kubectl --context "$context" "$@"; }
 # kubectl on Windows needs native paths.
@@ -57,7 +59,7 @@ for key in DB_USERNAME DB_PASSWORD KC_BOOTSTRAP_ADMIN_USERNAME KC_BOOTSTRAP_ADMI
   value="$(env_value "$key")"
   # Throwaway credentials that only work against fake-stripe, as in
   # perf/docker-compose.perf.yml.
-  if [ "$overlay" = perf ]; then
+  if [ "$overlay" != local ]; then
     case "$key" in
       STRIPE_SECRET_KEY) value=sk_test_perf_only ;;
       STRIPE_WEBHOOK_SECRET) value=whsec_perf_only ;;
@@ -74,16 +76,36 @@ configmap() {
 }
 configmap keycloak-realm --from-file=keycloak/finflow-realm.json
 configmap tempo-config --from-file=observability/tempo/tempo.yaml
-configmap prometheus-rules --from-file=observability/prometheus/alerts.yml
 configmap alertmanager-config --from-file=observability/alertmanager/alertmanager.yml
-configmap grafana-datasources --from-file=observability/grafana/provisioning/datasources/datasources.yaml
-configmap grafana-dashboards \
-  --from-file=observability/grafana/provisioning/dashboards/dashboards.yaml \
-  --from-file=observability/grafana/provisioning/dashboards/finflow.json
-if [ "$overlay" = perf ]; then
+if [ "$overlay" = lab ]; then
+  # Lab alert rules next to the production ones, Loki next to Prometheus and
+  # Tempo, and the lab dashboard folder (same provisioning files as Compose).
+  configmap prometheus-rules \
+    --from-file=observability/prometheus/alerts.yml \
+    --from-file=observability/prometheus/lab-alerts.yml
+  configmap grafana-datasources \
+    --from-file=observability/grafana/lab/provisioning/datasources/datasources.yaml
+  configmap grafana-dashboards \
+    --from-file=observability/grafana/lab/provisioning/dashboards/dashboards.yaml \
+    --from-file=observability/grafana/provisioning/dashboards/finflow.json
+  configmap grafana-lab-dashboards --from-file=observability/grafana/lab/dashboards
+  configmap toxiproxy-config --from-file=lab/toxiproxy.json
+  configmap loki-config --from-file=observability/loki/loki.yaml
+else
+  configmap prometheus-rules --from-file=observability/prometheus/alerts.yml
+  configmap grafana-datasources --from-file=observability/grafana/provisioning/datasources/datasources.yaml
+  configmap grafana-dashboards \
+    --from-file=observability/grafana/provisioning/dashboards/dashboards.yaml \
+    --from-file=observability/grafana/provisioning/dashboards/finflow.json
+  # Back from the lab overlay: apply does not prune what it no longer lists.
+  k -n "$namespace" delete deployment,daemonset,service,serviceaccount,role,rolebinding,configmap \
+    -l app.kubernetes.io/part-of=finflow-lab --ignore-not-found
+  k -n "$namespace" delete configmap grafana-lab-dashboards toxiproxy-config loki-config --ignore-not-found
+fi
+if [ "$overlay" != local ]; then
   configmap fake-stripe-mappings --from-file=perf/wiremock/mappings
 else
-  # Back from the perf overlay: apply does not prune what it no longer lists.
+  # Back from the perf or lab overlay: apply does not prune what it no longer lists.
   k -n "$namespace" delete deployment/fake-stripe service/fake-stripe service/fake-stripe-external \
     configmap/fake-stripe-mappings --ignore-not-found
 fi
@@ -103,8 +125,14 @@ for workload in statefulset/postgres statefulset/kafka deployment/redis deployme
                 deployment/transaction-service deployment/api-gateway; do
   k -n "$namespace" rollout status "$workload" --timeout=5m
 done
-if [ "$overlay" = perf ]; then
+if [ "$overlay" != local ]; then
   k -n "$namespace" rollout status deployment/fake-stripe --timeout=5m
+fi
+if [ "$overlay" = lab ]; then
+  for workload in deployment/toxiproxy deployment/postgres-exporter deployment/kafka-exporter \
+                  deployment/redis-exporter deployment/loki daemonset/promtail; do
+    k -n "$namespace" rollout status "$workload" --timeout=5m
+  done
 fi
 
 cat <<EOF

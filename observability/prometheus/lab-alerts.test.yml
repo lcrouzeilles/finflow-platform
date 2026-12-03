@@ -1,0 +1,94 @@
+# promtool test rules lab-alerts.test.yml (run by CI from this directory).
+rule_files:
+  - lab-alerts.yml
+
+evaluation_interval: 10s
+
+tests:
+  # Two replicas report the same invariant; it fires once, after 30s.
+  - interval: 10s
+    input_series:
+      - series: 'finflow_lab_invariant{invariant="negative_balances",case="5",instance="a"}'
+        values: '0 0 2 2 2 2 2 2'
+      - series: 'finflow_lab_invariant{invariant="negative_balances",case="5",instance="b"}'
+        values: '0 0 2 2 2 2 2 2'
+      - series: 'finflow_lab_invariant{invariant="lost_events",case="1",instance="a"}'
+        values: '0 0 0 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: LabInvariantViolated
+        exp_alerts: [ ]
+      - eval_time: 60s
+        alertname: LabInvariantViolated
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              lab: "true"
+              invariant: negative_balances
+              case: "5"
+            exp_annotations:
+              summary: "Lab invariant negative_balances (case 5) is 2"
+              description: "The system is producing the damage case 5 measures. Check which breakpoints are active on the lab-control dashboard."
+
+  - interval: 10s
+    input_series:
+      - series: 'hikaricp_connections_pending{job="transaction-service",pool="HikariPool-1",instance="a"}'
+        values: '0 3 3 3 3 3 3 3 3'
+    alert_rule_test:
+      - eval_time: 50s
+        alertname: HikariPoolSaturated
+        exp_alerts: [ ]
+      - eval_time: 80s
+        alertname: HikariPoolSaturated
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              lab: "true"
+              job: transaction-service
+              pool: HikariPool-1
+            exp_annotations:
+              summary: "transaction-service: 3 threads waiting for a database connection"
+              description: "Pool HikariPool-1 has had threads waiting for a connection for 1 minute."
+
+  - interval: 1m
+    input_series:
+      - series: 'pg_stat_database_deadlocks{datname="finflow"}'
+        values: '0 0 1 1'
+      - series: 'pg_stat_database_deadlocks{datname="postgres"}'
+        values: '0 0 5 5'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: PostgresDeadlocks
+        exp_alerts: [ ]
+      - eval_time: 3m
+        alertname: PostgresDeadlocks
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              lab: "true"
+              datname: finflow
+            exp_annotations:
+              summary: "PostgreSQL detected 1 deadlocks in 5 minutes"
+              description: "Two transactions waited on each other's locks and PostgreSQL aborted one. Locks taken in inconsistent order are the usual cause."
+
+  - interval: 1m
+    input_series:
+      - series: 'kafka_consumergroup_lag{consumergroup="finflow-transfer-consumer",topic="finflow.transfer.completed",partition="0"}'
+        values: '0 80 80 80 80'
+      - series: 'kafka_consumergroup_lag{consumergroup="finflow-transfer-consumer",topic="finflow.transfer.completed",partition="1"}'
+        values: '0 70 70 70 70'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: KafkaConsumerLagHigh
+        exp_alerts: [ ]
+      - eval_time: 3m
+        alertname: KafkaConsumerLagHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              lab: "true"
+              consumergroup: finflow-transfer-consumer
+              topic: finflow.transfer.completed
+            exp_annotations:
+              summary: "Consumer group finflow-transfer-consumer is 150 messages behind on finflow.transfer.completed"
+              description: "The consumer is not keeping up or is stuck on a message it cannot process."

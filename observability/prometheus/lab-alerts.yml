@@ -1,0 +1,51 @@
+# Alert rules loaded only in the failure lab (prometheus.lab.yml and
+# k8s/overlays/lab). They fire when a breakpoint does real damage, or when
+# the database, the connection pool or a consumer show the symptoms the
+# guide describes, so the alert pipeline itself is part of each exercise.
+groups:
+  - name: finflow-lab
+    rules:
+      # A damage measure (lost events, duplicate debits, negative balances,
+      # ledger drift...) is not 0. Every replica measures the same
+      # database, hence max.
+      - alert: LabInvariantViolated
+        expr: max by (invariant, case) (finflow_lab_invariant) > 0
+        for: 30s
+        labels:
+          severity: warning
+          lab: "true"
+        annotations:
+          summary: "Lab invariant {{ $labels.invariant }} (case {{ $labels.case }}) is {{ $value }}"
+          description: "The system is producing the damage case {{ $labels.case }} measures. Check which breakpoints are active on the lab-control dashboard."
+
+      # Requests are queueing for a database connection: something holds
+      # connections too long (a remote call inside a transaction, lock
+      # waits) or the pool is too small for the load.
+      - alert: HikariPoolSaturated
+        expr: max by (job, pool) (hikaricp_connections_pending) > 0
+        for: 1m
+        labels:
+          severity: warning
+          lab: "true"
+        annotations:
+          summary: "{{ $labels.job }}: {{ $value }} threads waiting for a database connection"
+          description: "Pool {{ $labels.pool }} has had threads waiting for a connection for 1 minute."
+
+      - alert: PostgresDeadlocks
+        expr: increase(pg_stat_database_deadlocks{datname="finflow"}[5m]) > 0
+        labels:
+          severity: warning
+          lab: "true"
+        annotations:
+          summary: "PostgreSQL detected {{ $value }} deadlocks in 5 minutes"
+          description: "Two transactions waited on each other's locks and PostgreSQL aborted one. Locks taken in inconsistent order are the usual cause."
+
+      - alert: KafkaConsumerLagHigh
+        expr: sum by (consumergroup, topic) (kafka_consumergroup_lag) > 100
+        for: 2m
+        labels:
+          severity: warning
+          lab: "true"
+        annotations:
+          summary: "Consumer group {{ $labels.consumergroup }} is {{ $value }} messages behind on {{ $labels.topic }}"
+          description: "The consumer is not keeping up or is stuck on a message it cannot process."

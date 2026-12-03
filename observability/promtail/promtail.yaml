@@ -1,0 +1,45 @@
+# Docker Compose log shipping for the lab: every finflow-* container,
+# labelled by its compose service. The JSON (ECS) lines of the two Spring
+# apps also get their level as a label and their trace and correlation ids
+# as structured metadata (searchable without exploding label cardinality).
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+  log_level: warn
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: docker
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 5s
+    relabel_configs:
+      - source_labels: [ __meta_docker_container_name ]
+        regex: /(finflow-.*)
+        action: keep
+      - source_labels: [ __meta_docker_container_name ]
+        regex: /(.*)
+        target_label: container
+      - source_labels: [ __meta_docker_container_label_com_docker_compose_service ]
+        target_label: service
+    pipeline_stages:
+      # Containers that existed before the lab started keep their old log
+      # lines; Loki would reject them as too old.
+      - drop:
+          older_than: 1h
+          drop_counter_reason: too_old
+      - json:
+          expressions:
+            level: log.level
+            traceId: traceId
+            correlationId: correlationId
+      - labels:
+          level:
+      - structured_metadata:
+          traceId:
+          correlationId:

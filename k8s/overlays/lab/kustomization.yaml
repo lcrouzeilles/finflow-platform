@@ -1,0 +1,111 @@
+# Failure lab on the local cluster: the perf overlay (Stripe replaced by
+# WireMock) with the transaction service in the lab profile, network
+# faults through Toxiproxy, and database, Kafka, Redis and log
+# observability. Kubernetes equivalent of docker-compose.lab.yml. Deploy
+# with
+#
+#   OVERLAY=lab k8s/deploy.sh      (or TARGET=k8s lab/lab.sh up)
+#
+# which also creates the file-based ConfigMaps (Toxiproxy proxies, Loki
+# config, lab alert rules, lab Grafana provisioning and dashboards).
+#
+# This overlay is one of the only two places allowed to activate the lab
+# profile (the other is docker-compose.lab.yml); CI fails if it appears
+# anywhere else.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: finflow
+
+resources:
+  - ../perf
+  - lab-infra.yaml
+
+configMapGenerator:
+  # Database, cache and Stripe through Toxiproxy (Kafka is not proxied:
+  # clients reconnect to the advertised broker address).
+  - name: finflow-config
+    behavior: merge
+    literals:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://toxiproxy:15432/finflow
+      - SPRING_DATA_REDIS_HOST=toxiproxy
+      - SPRING_DATA_REDIS_PORT=16379
+      - STRIPE_API_BASE=http://toxiproxy:18081
+  - name: prometheus-config
+    behavior: replace
+    files:
+      - prometheus.yml
+  - name: promtail-config
+    files:
+      - promtail.yaml
+    options:
+      labels:
+        app.kubernetes.io/part-of: finflow-lab
+
+patches:
+  - target:
+      kind: Deployment
+      name: transaction-service
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: transaction-service
+      spec:
+        template:
+          spec:
+            containers:
+              - name: transaction-service
+                env:
+                  - name: SPRING_PROFILES_ACTIVE
+                    value: docker,lab
+  # pg_stat_statements, lock waits, deadlocks and slow statements.
+  - target:
+      kind: StatefulSet
+      name: postgres
+    patch: |-
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: postgres
+      spec:
+        template:
+          spec:
+            containers:
+              - name: postgres
+                args:
+                  - -c
+                  - shared_preload_libraries=pg_stat_statements
+                  - -c
+                  - pg_stat_statements.track=all
+                  - -c
+                  - track_io_timing=on
+                  - -c
+                  - log_lock_waits=on
+                  - -c
+                  - deadlock_timeout=1s
+                  - -c
+                  - log_min_duration_statement=200
+  # Lab dashboards next to the normal ones; the control dashboard embeds
+  # the lab console and the console embeds Grafana panels.
+  - target:
+      kind: Deployment
+      name: grafana
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: grafana
+      spec:
+        template:
+          spec:
+            containers:
+              - name: grafana
+                env:
+                  - { name: GF_PANELS_DISABLE_SANITIZE_HTML, value: "true" }
+                  - { name: GF_SECURITY_ALLOW_EMBEDDING, value: "true" }
+                volumeMounts:
+                  - { name: lab-dashboards, mountPath: /etc/grafana/lab/dashboards, readOnly: true }
+            volumes:
+              - name: lab-dashboards
+                configMap: { name: grafana-lab-dashboards }

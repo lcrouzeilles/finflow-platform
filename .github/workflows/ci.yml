@@ -81,6 +81,29 @@ jobs:
             echo "::endgroup::"
           done
 
+  lab-profile-guard:
+    name: Lab profile only in the lab stacks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # The lab profile switches production code to broken variants. Only
+      # docker-compose.lab.yml and k8s/overlays/lab may activate it; the
+      # service itself also refuses to start with it next to prod.
+      - name: Check where the lab profile is activated
+        run: |
+          offenders="$(grep -rnE '(SPRING_PROFILES_ACTIVE|spring\.profiles\.active)[^#]*\blab\b' \
+              --include='*.yml' --include='*.yaml' --include='*.properties' \
+              --include='*.sh' --include='*.env*' --include='Dockerfile' . \
+            | grep -vE '^\./(docker-compose\.lab\.yml|k8s/overlays/lab/)' || true)"
+          if [ -n "$offenders" ]; then
+            echo "The lab profile is activated outside the lab stacks:"
+            echo "$offenders"
+            exit 1
+          fi
+
   observability:
     name: Prometheus config, alert rules and Alertmanager routes
     runs-on: ubuntu-latest
@@ -97,6 +120,17 @@ jobs:
           docker run --rm --entrypoint promtool \
             -v "$PWD/observability/prometheus:/rules:ro" -w /rules \
             prom/prometheus:v3.5.0 test rules alerts.test.yml
+          # The failure lab: its Prometheus config and its own alert rules.
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/observability/prometheus:/etc/prometheus:ro" \
+            prom/prometheus:v3.5.0 check config /etc/prometheus/prometheus.lab.yml
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/observability/prometheus:/rules:ro" -w /rules \
+            prom/prometheus:v3.5.0 test rules lab-alerts.test.yml
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/k8s/overlays/lab/prometheus.yml:/etc/prometheus/prometheus.yml:ro" \
+            -v "$PWD/observability/prometheus:/etc/prometheus/rules:ro" \
+            prom/prometheus:v3.5.0 check config /etc/prometheus/prometheus.yml
           # The cluster variant, with the shared rules where it mounts them.
           docker run --rm --entrypoint promtool \
             -v "$PWD/k8s/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro" \
