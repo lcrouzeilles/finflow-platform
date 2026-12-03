@@ -36,6 +36,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
                         // Authenticated by the Stripe-Signature header, not by a JWT.
                         .requestMatchers(HttpMethod.POST, "/webhooks/stripe").permitAll()
+                        // Authenticated by the Bank-Signature header, not by a JWT.
+                        .requestMatchers(HttpMethod.POST, "/webhooks/bank").permitAll()
                         .requestMatchers("/transfers/**", "/deposits/**", "/external-transfers/**")
                         .hasAnyRole("USER", "ADMIN")
                         .requestMatchers("/admin/**").hasRole("ADMIN")

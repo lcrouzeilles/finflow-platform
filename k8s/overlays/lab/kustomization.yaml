@@ -32,6 +32,7 @@ configMapGenerator:
       - SPRING_DATA_REDIS_PORT=16379
       - STRIPE_API_BASE=http://toxiproxy:18081
       - FINFLOW_BANK_BASE_URL=http://toxiproxy:18082
+      - FINFLOW_BANK_WEBHOOK_SECRET=bank_whsec_lab_only
   - name: prometheus-config
     behavior: replace
     files:

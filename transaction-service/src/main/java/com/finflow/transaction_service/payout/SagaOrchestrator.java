@@ -79,7 +79,10 @@ public class SagaOrchestrator {
         }
     }
 
-    @Scheduled(fixedDelayString = "${finflow.saga.poll-interval-ms:1000}")
+    @Scheduled(
+            initialDelayString = "${finflow.saga.poll-interval-ms:1000}",
+            fixedDelayString = "${finflow.saga.poll-interval-ms:1000}"
+    )
     public void runDueSteps() {
         for (int i = 0; i < MAX_STEPS_PER_RUN; i++) {
             if (!runOneStep()) {

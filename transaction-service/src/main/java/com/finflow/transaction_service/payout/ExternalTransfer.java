@@ -139,6 +139,19 @@ public class ExternalTransfer {
         return true;
     }
 
+    /**
+     * COMPLETED -> COMPENSATING: the bank returned a payout it had made (the
+     * beneficiary's account was closed, say); the money must go back.
+     */
+    public boolean returned(String reason) {
+        if (state != State.COMPLETED) {
+            return false;
+        }
+        this.failureReason = truncate(reason);
+        move(State.COMPLETED, State.COMPENSATING);
+        return true;
+    }
+
     /** COMPENSATING -> FAILED, recording the refund in the same transaction as the refund itself. */
     public void refunded(BigDecimal refund) {
         this.refundedAmount = this.refundedAmount.add(refund);

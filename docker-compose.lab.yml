@@ -28,6 +28,8 @@ services:
       STRIPE_API_BASE: http://toxiproxy:18081
       # The external bank of case 3 (payouts), also behind Toxiproxy.
       FINFLOW_BANK_BASE_URL: http://toxiproxy:18082
+      # Signs the bank's webhooks (case 8); only the lab console knows it.
+      FINFLOW_BANK_WEBHOOK_SECRET: bank_whsec_lab_only
     depends_on:
       toxiproxy:
         condition: service_started

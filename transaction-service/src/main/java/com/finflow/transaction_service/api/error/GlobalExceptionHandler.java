@@ -11,6 +11,7 @@ import com.finflow.transaction_service.exception.OutboxEventNotRetryableExceptio
 import com.finflow.transaction_service.exception.OwnerNotFoundException;
 import com.finflow.transaction_service.payment.service.DepositNotFoundException;
 import com.finflow.transaction_service.payout.ExternalTransferNotFoundException;
+import com.finflow.transaction_service.payout.webhook.InvalidBankSignatureException;
 import com.finflow.transaction_service.payment.service.InvalidDepositException;
 import com.finflow.transaction_service.payment.stripe.PaymentProviderException;
 import com.finflow.transaction_service.payment.stripe.PaymentProviderUnavailableException;
@@ -247,6 +248,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         );
 
         return respond(HttpStatus.BAD_REQUEST, "Invalid webhook signature", request);
+    }
+
+    /** A bank webhook whose signature cannot be trusted. Nothing was processed. */
+    @ExceptionHandler(InvalidBankSignatureException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidBankSignature(
+            InvalidBankSignatureException exception,
+            HttpServletRequest request
+    ) {
+        log.warn("Rejected bank webhook on {} {}: {}", request.getMethod(), request.getRequestURI(),
+                exception.getMessage());
+        return respond(HttpStatus.BAD_REQUEST, "Invalid bank webhook signature", request);
     }
 
     @ExceptionHandler(InsufficientFundsException.class)

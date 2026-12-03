@@ -26,10 +26,10 @@ public class SecurityConfig {
                         // Scraped by Prometheus without a token. In containers the
                         // actuator listens on the unpublished management port only.
                         .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
-                        // Stripe webhooks carry a signature, not a JWT; the
-                        // transaction service verifies it.
-                        .requestMatchers(HttpMethod.POST, "/webhooks/stripe").permitAll()
-                        .requestMatchers("/transfers/**", "/deposits/**")
+                        // Stripe and bank webhooks carry a signature, not a JWT;
+                        // the transaction service verifies it.
+                        .requestMatchers(HttpMethod.POST, "/webhooks/stripe", "/webhooks/bank").permitAll()
+                        .requestMatchers("/transfers/**", "/deposits/**", "/external-transfers/**")
                         .hasAnyRole("USER", "ADMIN")
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
