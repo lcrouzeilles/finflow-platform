@@ -320,3 +320,85 @@ spec:
           hostPath: { path: /var/log/pods }
         - name: positions
           emptyDir: { }
+---
+# The lab console, built by k8s/deploy.sh (finflow/lab-console:local) and
+# published on localhost:8190 (8090 is left to Docker Compose).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lab-console
+  labels:
+    app.kubernetes.io/name: lab-console
+    app.kubernetes.io/part-of: finflow-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: lab-console
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: lab-console
+        app.kubernetes.io/part-of: finflow-lab
+    spec:
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: lab-console
+          image: finflow/lab-console:local
+          # The tag never changes between builds.
+          imagePullPolicy: Always
+          ports:
+            - { name: http, containerPort: 8090 }
+          env:
+            - { name: JAVA_TOOL_OPTIONS, value: -XX:MaxRAMPercentage=75 }
+            # Tokens must carry the issuer the cluster's services expect.
+            - { name: LAB_KEYCLOAK_HOST_HEADER, value: "localhost:8181" }
+            # Grafana is reached with kubectl port-forward svc/grafana 3000:3000.
+            - { name: LAB_GRAFANA_PUBLIC_URL, value: "http://localhost:3000" }
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ "ALL" ]
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: { }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lab-console
+  labels:
+    app.kubernetes.io/part-of: finflow-lab
+spec:
+  selector:
+    app.kubernetes.io/name: lab-console
+  ports:
+    - { name: http, port: 8090, targetPort: http }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lab-console-external
+  labels:
+    app.kubernetes.io/part-of: finflow-lab
+spec:
+  type: LoadBalancer
+  selector:
+    app.kubernetes.io/name: lab-console
+  ports:
+    - { name: http, port: 8190, targetPort: http }

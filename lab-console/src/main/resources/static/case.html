@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FinFlow Lab: caso</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <p class="muted" id="eyebrow"></p>
+      <h1 id="title">Caso</h1>
+      <p id="lede"></p>
+    </div>
+    <nav>
+      <a href="index.html">← Todos los casos</a>
+      <a id="prev" href="#">Anterior</a>
+      <a id="next" href="#">Siguiente</a>
+    </nav>
+  </header>
+
+  <div class="grid">
+    <div class="stack">
+      <section class="card flow" id="flow"></section>
+      <section class="card" id="summary"></section>
+      <section class="card"><div class="guide-sections" id="sections"></div></section>
+      <section class="card">
+        <details>
+          <summary>Términos de este caso</summary>
+          <dl class="glossary" id="glossary" style="margin-top:12px"></dl>
+        </details>
+      </section>
+    </div>
+    <div class="stack">
+      <section class="card">
+        <h2>Breakpoints de este caso</h2>
+        <div id="presets"></div>
+        <div id="breakpoints" style="margin-top:12px"><p class="muted">Cargando…</p></div>
+      </section>
+      <section class="card">
+        <h2>Escenario guiado</h2>
+        <div id="scenarios"></div>
+      </section>
+      <section class="card">
+        <h2>Daño medido</h2>
+        <div id="invariants"></div>
+      </section>
+      <section class="card">
+        <h2>Pulso del sistema</h2>
+        <div id="pulse"></div>
+        <div id="traffic" style="margin-top:12px"></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="card">
+    <h2>En Grafana</h2>
+    <p class="muted"><a id="dashboard-link" href="#" target="_blank" rel="noopener">Abrir el dashboard del caso</a></p>
+    <div class="panels" id="panels"></div>
+  </section>
+</div>
+<script type="module">
+  import { GUIDE, el, mountBreakpoints, mountPresets, mountInvariants, mountPulse, mountTraffic, grafanaUrl } from './app.js';
+  import { mountScenarios } from './scenarios.js';
+  import { CASE_PANELS } from './panels.js';
+
+  const number = Number(new URLSearchParams(location.search).get('id') || 1);
+  const guide = GUIDE.find((c) => c.number === number) || GUIDE[0];
+  document.title = `FinFlow Lab: ${guide.summary.case}`;
+  document.getElementById('eyebrow').textContent = guide.eyebrow;
+  document.getElementById('title').innerHTML = guide.title;
+  document.getElementById('lede').innerHTML = guide.lede;
+  document.getElementById('prev').href = `case.html?id=${number === 1 ? 10 : number - 1}`;
+  document.getElementById('next').href = `case.html?id=${number === 10 ? 1 : number + 1}`;
+
+  // Diagram with the guide's views (normal / failure / fix).
+  const flow = document.getElementById('flow');
+  const tabs = el('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Vistas del flujo' });
+  const stage = el('div');
+  function show(i) {
+    [...tabs.children].forEach((b, j) => b.setAttribute('aria-selected', String(i === j)));
+    const view = guide.views[i];
+    stage.replaceChildren(el('div', { class: 'scroll', html: view.svg }), el('p', { html: view.caption }));
+  }
+  guide.views.forEach((view, i) => tabs.append(el('button', {
+    type: 'button', role: 'tab', 'data-kind': view.kind === 'normal' ? '' : view.kind, onclick: () => show(i),
+  }, view.label)));
+  flow.replaceChildren(tabs, stage);
+  show(0);
+
+  const s = guide.summary;
+  document.getElementById('summary').replaceChildren(el('table', {}, el('tbody', {},
+    [['Síntoma', s.symptom], ['Causa', s.cause], ['Patrón', s.pattern], ['Costo', s.cost]]
+      .map(([k, v]) => el('tr', {}, el('th', {}, k), el('td', {}, v))))));
+  document.getElementById('sections').replaceChildren(
+    ...guide.sections.map((section) => el('div', {}, el('h3', {}, section.heading), el('div', { html: section.html }))),
+    ...guide.callouts.map((html) => el('p', { class: 'callout', html })));
+  document.getElementById('glossary').innerHTML = guide.glossary;
+
+  const render = mountBreakpoints(document.getElementById('breakpoints'), { only: number });
+  mountPresets(document.getElementById('presets'), { only: number, onApplied: render });
+  mountScenarios(document.getElementById('scenarios'), { only: number });
+  mountInvariants(document.getElementById('invariants'), { only: number });
+  mountPulse(document.getElementById('pulse'));
+  mountTraffic(document.getElementById('traffic'), { compact: true });
+
+  grafanaUrl().then((grafana) => {
+    const panels = CASE_PANELS[number] || CASE_PANELS.default;
+    document.getElementById('dashboard-link').href = `${grafana}/d/${panels.dashboard}`;
+    document.getElementById('panels').replaceChildren(...panels.panels.map((id) => el('iframe', {
+      class: 'panel', loading: 'lazy', title: `Panel ${id}`,
+      src: `${grafana}/d-solo/${panels.dashboard}?panelId=${id}&from=now-15m&to=now&refresh=5s`,
+    })));
+  });
+</script>
+</body>
+</html>

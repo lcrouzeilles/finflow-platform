@@ -61,6 +61,28 @@ jobs:
       - name: Verify
         run: ./mvnw --batch-mode verify
 
+  lab-console:
+    name: Lab Console
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: lab-console
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Verify
+        run: ./mvnw --batch-mode verify
+
   kubernetes-manifests:
     name: Kubernetes manifests
     runs-on: ubuntu-latest

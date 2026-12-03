@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FinFlow Lab</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>FinFlow Lab</h1>
+      <p class="muted">Prendé un breakpoint, mirá cómo se propaga la falla y apagalo. Todo lo apagado es el código de producción.</p>
+    </div>
+    <nav>
+      <a id="grafana-link" href="#" target="_blank" rel="noopener">Grafana: lab-control</a>
+      <a href="control.html">Solo interruptores</a>
+    </nav>
+  </header>
+
+  <section class="card">
+    <h2>Casos de la guía</h2>
+    <div class="cases" id="cases"></div>
+  </section>
+
+  <div class="grid">
+    <div class="stack">
+      <section class="card">
+        <h2>Breakpoints</h2>
+        <div id="presets"></div>
+        <div id="breakpoints" style="margin-top:12px"><p class="muted">Cargando…</p></div>
+      </section>
+    </div>
+    <div class="stack">
+      <section class="card">
+        <h2>Pulso del sistema</h2>
+        <div id="pulse"></div>
+      </section>
+      <section class="card">
+        <h2>Tráfico de fondo</h2>
+        <p class="muted">Carga constante sobre la API (transferencias, lecturas, depósitos y los flujos que agrega cada caso) para ver el efecto de cada breakpoint en vivo.</p>
+        <div id="traffic"></div>
+      </section>
+      <section class="card">
+        <h2>Daño medido</h2>
+        <p class="muted">Cada invariante vale 0 mientras el sistema se comporta bien.</p>
+        <div id="invariants"></div>
+      </section>
+      <section class="card">
+        <h2>Escenarios generales</h2>
+        <div id="scenarios"></div>
+      </section>
+    </div>
+  </div>
+</div>
+<script type="module">
+  import { GUIDE, el, mountBreakpoints, mountPresets, mountPulse, mountTraffic, mountInvariants, grafanaUrl } from './app.js';
+  import { mountScenarios } from './scenarios.js';
+
+  document.getElementById('cases').replaceChildren(...GUIDE.map((c) =>
+    el('a', { href: `case.html?id=${c.number}` },
+      el('strong', {}, `${c.number}. ${c.summary.case.replace(/^\d+\.\s*/, '')}`),
+      el('small', {}, c.summary.symptom),
+      el('small', {}, `Patrón: ${c.summary.pattern}`))));
+
+  const render = mountBreakpoints(document.getElementById('breakpoints'));
+  mountPresets(document.getElementById('presets'), { onApplied: render });
+  mountPulse(document.getElementById('pulse'));
+  mountTraffic(document.getElementById('traffic'));
+  mountInvariants(document.getElementById('invariants'));
+  mountScenarios(document.getElementById('scenarios'), { only: 0 });
+  grafanaUrl().then((url) => {
+    document.getElementById('grafana-link').href = `${url}/d/finflow-lab-control`;
+  });
+</script>
+</body>
+</html>

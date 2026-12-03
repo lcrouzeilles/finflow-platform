@@ -36,6 +36,10 @@ native_path() { cygpath -m "$1" 2>/dev/null || echo "$1"; }
 # local image store, so no registry or image import is needed.
 if [ "${SKIP_BUILD:-0}" != 1 ]; then
   docker compose build transaction-service api-gateway
+  if [ "$overlay" = lab ]; then
+    docker compose -f docker-compose.yml -f perf/docker-compose.perf.yml -f docker-compose.lab.yml \
+      build lab-console
+  fi
 fi
 
 k apply -f k8s/overlays/local/namespace.yaml
@@ -130,7 +134,8 @@ if [ "$overlay" != local ]; then
 fi
 if [ "$overlay" = lab ]; then
   for workload in deployment/toxiproxy deployment/postgres-exporter deployment/kafka-exporter \
-                  deployment/redis-exporter deployment/loki daemonset/promtail; do
+                  deployment/redis-exporter deployment/loki daemonset/promtail \
+                  deployment/lab-console; do
     k -n "$namespace" rollout status "$workload" --timeout=5m
   done
 fi

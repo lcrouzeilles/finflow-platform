@@ -45,15 +45,27 @@ toxiproxy_reset() {
   fi
 }
 
+# The lab's Keycloak role, client and user, for stacks whose realm was
+# imported before the lab existed (see lab/keycloak-lab-users.sh).
+keycloak_lab_users() {
+  if [ "$target" = k8s ]; then
+    kubectl --context "$context" -n finflow exec -i deployment/keycloak -- bash -s < lab/keycloak-lab-users.sh
+  else
+    docker exec -i finflow-keycloak bash -s < lab/keycloak-lab-users.sh
+  fi
+}
+
 urls() {
   if [ "$target" = k8s ]; then
     cat <<EOF
+  Lab console  http://localhost:8190
   API gateway  http://localhost:8180
   Grafana      kubectl --context $context -n finflow port-forward svc/grafana 3000:3000
-               then http://localhost:3000/d/finflow-lab-control
+               then http://localhost:3000/d/finflow-lab-control?var-console_url=http://localhost:8190
 EOF
   else
     cat <<EOF
+  Lab console  http://localhost:${LAB_CONSOLE_PORT:-8090}
   API gateway  http://localhost:${GATEWAY_PORT:-8080}
   Grafana      http://localhost:${GRAFANA_PORT:-3000}/d/finflow-lab-control
   Prometheus   http://localhost:${PROMETHEUS_PORT:-9090}
@@ -66,8 +78,10 @@ case "$command" in
   up)
     if [ "$target" = k8s ]; then
       OVERLAY=lab k8s/deploy.sh
+      keycloak_lab_users
     else
       compose up -d --build
+      keycloak_lab_users
       echo
       echo "FinFlow lab is starting (the transaction service needs ~30s):"
       urls

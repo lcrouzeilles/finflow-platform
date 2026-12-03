@@ -133,7 +133,7 @@ CONSOLE_ANNOTATION = {
 ANNOTATIONS = [BREAKPOINT_ANNOTATION, CONSOLE_ANNOTATION]
 
 TS = 'job="transaction-service"'
-HTTP = f'http_server_requests_seconds_count{{{TS}, uri!~"/actuator.*"}}'
+HTTP = f'http_server_requests_seconds_count{{{TS}, uri!~"/actuator.*|/lab.*"}}'
 
 # ---------------------------------------------------------------------------
 # lab-control: switches next to the effect on the whole system
@@ -165,7 +165,7 @@ b.row("Effect on the system")
 b.add(ts("Requests per second by endpoint", f"sum by (method, uri) (rate({HTTP}[1m]))",
          unit="reqps", legend="{{method}} {{uri}}"), 8, 8)
 b.add(ts("p95 latency by endpoint",
-         f'histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{{{TS}, uri!~"/actuator.*"}}[1m])))',
+         f'histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{{{TS}, uri!~"/actuator.*|/lab.*"}}[1m])))',
          unit="s", legend="{{uri}}"), 8, 8)
 b.add(ts("Responses by status",
          f"sum by (status) (rate({HTTP}[1m]))", unit="reqps", legend="{{status}}", stack=True), 8, 8)

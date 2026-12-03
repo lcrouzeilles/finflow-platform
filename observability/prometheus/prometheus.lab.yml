@@ -40,3 +40,9 @@ scrape_configs:
   - job_name: toxiproxy
     static_configs:
       - targets: [ "toxiproxy:8474" ]
+
+  # Background traffic and scenario calls as the client sees them.
+  - job_name: lab-console
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: [ "lab-console:8090" ]

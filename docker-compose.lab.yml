@@ -130,3 +130,21 @@ services:
       - ./observability/grafana/lab:/etc/grafana/lab:ro
     depends_on:
       - loki
+
+  # The lab console: breakpoint switches (also embedded in the Grafana
+  # lab-control dashboard), background traffic and guided scenarios.
+  lab-console:
+    build:
+      context: ./lab-console
+    image: finflow/lab-console:local
+    container_name: finflow-lab-console
+    ports:
+      - "127.0.0.1:${LAB_CONSOLE_PORT:-8090}:8090"
+    environment:
+      # Grafana as the browser reaches it, for the embedded panels.
+      LAB_GRAFANA_PUBLIC_URL: http://localhost:${GRAFANA_PORT:-3000}
+    depends_on:
+      - transaction-service
+      - api-gateway
+      - toxiproxy
+      - grafana
