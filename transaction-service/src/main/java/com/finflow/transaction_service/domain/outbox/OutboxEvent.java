@@ -113,7 +113,7 @@ public class OutboxEvent {
      * or {@code null} outside a span. Micrometer's OpenTelemetry bridge keeps
      * the current span in the OpenTelemetry context, so it is visible here.
      */
-    private static String currentTraceParent() {
+    public static String currentTraceParent() {
         SpanContext span = Span.current().getSpanContext();
         if (!span.isValid()) {
             return null;

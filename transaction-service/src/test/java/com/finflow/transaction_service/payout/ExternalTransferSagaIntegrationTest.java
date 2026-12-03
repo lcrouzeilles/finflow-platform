@@ -150,6 +150,25 @@ class ExternalTransferSagaIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void theSagaKeepsTheCorrelationIdOfTheRequestThatStartedIt() {
+        UUID owner = UUID.randomUUID();
+        UUID account = funded(owner, "100.00");
+        org.slf4j.MDC.put("correlationId", "req-saga-1");
+        try {
+            ExternalTransfer started = start(owner, account, "10.00", "AR-4");
+            runSteps();
+            assertThat(transfers.findById(started.getId()).orElseThrow().getCorrelationId()).isEqualTo("req-saga-1");
+            // The payout command written by the orchestrator's later step carries it too.
+            assertThat(jdbc.queryForObject("""
+                    SELECT correlation_id FROM outbox_events
+                     WHERE aggregate_id = ? AND event_type = 'PAYOUT_REQUESTED'
+                    """, String.class, started.getId())).isEqualTo("req-saga-1");
+        } finally {
+            org.slf4j.MDC.remove("correlationId");
+        }
+    }
+
+    @Test
     void theSameKeyReturnsTheSameSaga() {
         UUID owner = UUID.randomUUID();
         UUID account = funded(owner, "100.00");

@@ -4,9 +4,14 @@ import com.finflow.transaction_service.domain.outbox.OutboxEvent;
 import com.finflow.transaction_service.event.PayoutRequestedEvent;
 import com.finflow.transaction_service.repository.OutboxEventRepository;
 import io.micrometer.core.instrument.Gauge;
+import com.finflow.transaction_service.config.CorrelationIdFilter;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
+import io.micrometer.observation.transport.ReceiverContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -52,6 +57,7 @@ public class SagaOrchestrator {
     private final TransactionTemplate transactionTemplate;
     private final JdbcTemplate jdbc;
     private final Duration payoutTimeout;
+    private final ObservationRegistry observationRegistry;
 
     public SagaOrchestrator(
             ExternalTransferRepository transfers,
@@ -61,7 +67,8 @@ public class SagaOrchestrator {
             PlatformTransactionManager transactionManager,
             JdbcTemplate jdbc,
             MeterRegistry meterRegistry,
-            @Value("${finflow.saga.payout-timeout:2m}") Duration payoutTimeout
+            @Value("${finflow.saga.payout-timeout:2m}") Duration payoutTimeout,
+            ObservationRegistry observationRegistry
     ) {
         this.transfers = transfers;
         this.outboxEventRepository = outboxEventRepository;
@@ -70,6 +77,7 @@ public class SagaOrchestrator {
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.jdbc = jdbc;
         this.payoutTimeout = payoutTimeout;
+        this.observationRegistry = observationRegistry;
 
         Gauge.builder("finflow.saga.oldest.pending.age", this, SagaOrchestrator::oldestPendingAgeSeconds)
                 .description("Seconds since the oldest unfinished saga last moved (0 when none)")
@@ -106,7 +114,7 @@ public class SagaOrchestrator {
                 }
                 ExternalTransfer transfer = due.getFirst();
                 claimed[0] = transfer.getId();
-                step(transfer);
+                inSagaContext(transfer, () -> step(transfer));
                 return true;
             });
             return Boolean.TRUE.equals(ran);
@@ -119,6 +127,30 @@ public class SagaOrchestrator {
             transactionTemplate.executeWithoutResult(status ->
                     transfers.findByIdForUpdate(id).ifPresent(t -> t.retryLater(e.getMessage())));
             return true;
+        }
+    }
+
+    /**
+     * Runs a step as a child of the request that started the saga (its
+     * stored traceparent is read like an incoming header) and with its
+     * correlation id in the MDC. The outbox command written inside captures
+     * both, so the Kafka send, the payout consumer and the bank call join the
+     * same trace and logs.
+     */
+    private void inSagaContext(ExternalTransfer transfer, Runnable step) {
+        ReceiverContext<ExternalTransfer> context = new ReceiverContext<>(
+                (carrier, key) -> "traceparent".equals(key) ? carrier.getTraceParent() : null);
+        context.setCarrier(transfer);
+        if (transfer.getCorrelationId() != null) {
+            MDC.put(CorrelationIdFilter.MDC_KEY, transfer.getCorrelationId());
+        }
+        try {
+            Observation.createNotStarted("finflow.saga.step", () -> context, observationRegistry)
+                    .contextualName("saga step " + transfer.getState())
+                    .lowCardinalityKeyValue("saga.state", transfer.getState().name())
+                    .observe(step);
+        } finally {
+            MDC.remove(CorrelationIdFilter.MDC_KEY);
         }
     }
 

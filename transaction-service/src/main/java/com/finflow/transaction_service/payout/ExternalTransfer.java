@@ -1,5 +1,7 @@
 package com.finflow.transaction_service.payout;
 
+import com.finflow.transaction_service.config.CorrelationIdFilter;
+import com.finflow.transaction_service.domain.outbox.OutboxEvent;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -7,6 +9,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
+import org.slf4j.MDC;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -68,6 +71,14 @@ public class ExternalTransfer {
     @Column(name = "next_attempt_at", nullable = false)
     private Instant nextAttemptAt;
 
+    /** W3C traceparent of the request that started the saga; its steps continue it. */
+    @Column(name = "trace_parent", length = 55)
+    private String traceParent;
+
+    /** Correlation id of the request that started the saga, for its steps' logs. */
+    @Column(name = "correlation_id", length = 64)
+    private String correlationId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -92,6 +103,8 @@ public class ExternalTransfer {
         transfer.beneficiaryBank = beneficiaryBank;
         transfer.beneficiaryAccount = beneficiaryAccount;
         transfer.idempotencyKey = idempotencyKey;
+        transfer.traceParent = OutboxEvent.currentTraceParent();
+        transfer.correlationId = MDC.get(CorrelationIdFilter.MDC_KEY);
         transfer.state = State.DEBITED;
         transfer.refundedAmount = BigDecimal.ZERO;
         transfer.nextAttemptAt = now;
