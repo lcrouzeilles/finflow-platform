@@ -3,4 +3,6 @@
 // active breakpoints, damage invariants, requests, p95 and statuses.
 export const CASE_PANELS = {
   default: { dashboard: 'finflow-lab-control', panels: [3, 4, 8, 9, 10, 11] },
+  // Case 5: locks by mode, connection pool and the statuses of the losers.
+  5: { dashboard: 'finflow-lab-control', panels: [3, 4, 12, 11, 10, 9] },
 };

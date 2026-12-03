@@ -3,6 +3,7 @@ package com.finflow.transaction_service.lab;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -87,6 +88,17 @@ public class LabController {
         return results.stream().map(InvariantResponse::from).toList();
     }
 
+    /** Takes the current damage as seen: invariants measure from zero again. */
+    @PostMapping("/invariants/baseline")
+    public List<InvariantResponse> recordBaseline() {
+        return invariants.recordBaseline().stream().map(InvariantResponse::from).toList();
+    }
+
+    @DeleteMapping("/invariants/baseline")
+    public List<InvariantResponse> clearBaseline() {
+        return invariants.clearBaseline().stream().map(InvariantResponse::from).toList();
+    }
+
     private LabBreakpoint existing(String id) {
         return breakpoints.find(id)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -134,13 +146,16 @@ public class LabController {
             int labCase,
             String description,
             Double value,
+            Double raw,
+            double baseline,
             Instant checkedAt
     ) {
         static InvariantResponse from(LabInvariantChecker.Result result) {
             LabInvariant invariant = result.invariant();
             Double value = Double.isNaN(result.value()) ? null : result.value();
-            return new InvariantResponse(
-                    invariant.name(), invariant.labCase(), invariant.description(), value, result.checkedAt());
+            Double raw = Double.isNaN(result.raw()) ? null : result.raw();
+            return new InvariantResponse(invariant.name(), invariant.labCase(), invariant.description(),
+                    value, raw, result.baseline(), result.checkedAt());
         }
     }
 }

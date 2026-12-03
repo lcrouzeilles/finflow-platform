@@ -102,6 +102,14 @@ public class BreakpointController {
         return lab.invariants(refresh);
     }
 
+    /** Takes the current damage as seen, so the next exercise starts from zero. */
+    @PostMapping("/invariants/baseline")
+    public JsonNode recordBaseline() {
+        JsonNode result = lab.post("/lab/invariants/baseline");
+        annotations.annotate("Daño actual tomado como línea base", "baseline");
+        return result;
+    }
+
     private void applyNetwork() {
         try {
             toxiproxySync.sync(lab.breakpoints());

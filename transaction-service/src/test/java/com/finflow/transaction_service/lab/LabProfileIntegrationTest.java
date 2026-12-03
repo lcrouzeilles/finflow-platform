@@ -19,6 +19,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -54,6 +55,7 @@ class LabProfileIntegrationTest extends AbstractIntegrationTest {
     @AfterEach
     void resetLab() {
         breakpoints.reset();
+        jdbc.update("DELETE FROM lab.invariant_baselines");
     }
 
     @Test
@@ -147,6 +149,19 @@ class LabProfileIntegrationTest extends AbstractIntegrationTest {
         breakpoints.set("test.toggle", "on");
 
         mockMvc.perform(get("/lab/invariants").param("refresh", "true"))
+                .andExpect(jsonPath("$[0].value").value(1.0));
+    }
+
+    @Test
+    void shouldMeasureFromTheRecordedBaseline() throws Exception {
+        breakpoints.set("test.toggle", "on");
+        mockMvc.perform(post("/lab/invariants/baseline"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].value").value(0.0))
+                .andExpect(jsonPath("$[0].raw").value(1.0))
+                .andExpect(jsonPath("$[0].baseline").value(1.0));
+
+        mockMvc.perform(delete("/lab/invariants/baseline"))
                 .andExpect(jsonPath("$[0].value").value(1.0));
     }
 

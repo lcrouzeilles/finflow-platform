@@ -23,7 +23,8 @@ public class Transaction {
     @Column(name = "source_account_id")
     private UUID sourceAccountId;
 
-    @Column(name = "destination_account_id", nullable = false)
+    /** Null for withdrawals: the money leaves the system. */
+    @Column(name = "destination_account_id")
     private UUID destinationAccountId;
 
     @Column(nullable = false, precision = 19, scale = 4)
@@ -153,6 +154,35 @@ public class Transaction {
                 currency,
                 idempotencyKey
         );
+    }
+
+    /**
+     * Ledger entry for money leaving the system: the source is debited and
+     * there is no destination account.
+     */
+    public static Transaction withdrawal(
+            UUID sourceAccountId,
+            BigDecimal amount,
+            String currency,
+            String idempotencyKey
+    ) {
+        if (sourceAccountId == null) {
+            throw new IllegalArgumentException(
+                    "Source account ID cannot be null"
+            );
+        }
+
+        validateAmountCurrencyAndKey(amount, currency, idempotencyKey);
+
+        Transaction transaction = new Transaction();
+        transaction.type = TransactionType.WITHDRAWAL;
+        transaction.sourceAccountId = sourceAccountId;
+        transaction.amount = amount;
+        transaction.currency = currency;
+        transaction.idempotencyKey = idempotencyKey;
+        transaction.status = TransactionStatus.PENDING;
+        transaction.createdAt = Instant.now();
+        return transaction;
     }
 
     private static void validateAmountCurrencyAndKey(

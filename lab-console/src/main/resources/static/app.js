@@ -172,11 +172,18 @@ export function mountInvariants(container, { only = null } = {}) {
       container.replaceChildren(el('p', { class: 'muted' }, 'Sin invariantes todavía.'));
       return;
     }
+    const baseline = el('button', {
+      title: 'El daño queda en los datos aunque se apague el breakpoint. Esto toma los valores actuales como el nuevo cero.',
+      onclick: async () => {
+        try { await api('/api/invariants/baseline', { method: 'POST' }); render(); } catch (e) { alert(e.message); }
+      },
+    }, 'Dar por visto el daño actual');
     container.replaceChildren(el('table', {},
-      el('thead', {}, el('tr', {}, el('th', {}, 'Caso'), el('th', {}, 'Invariante'), el('th', {}, 'Valor'))),
-      el('tbody', {}, rows.map((r) => el('tr', { class: r.value > 0 ? 'bad' : '', title: r.description },
+      el('thead', {}, el('tr', {}, el('th', {}, 'Caso'), el('th', {}, 'Invariante'), el('th', {}, 'Desde la línea base'))),
+      el('tbody', {}, rows.map((r) => el('tr', { class: r.value > 0 ? 'bad' : '', title: `${r.description} (medido: ${r.raw}, línea base: ${r.baseline})` },
         el('td', {}, r.labCase), el('td', {}, r.name),
-        el('td', { class: 'num' }, r.value === null ? '–' : r.value))))));
+        el('td', { class: 'num' }, r.value === null ? '–' : r.value))))),
+      el('div', { class: 'toolbar', style: 'margin-top:8px' }, baseline));
   }
   render();
   setInterval(render, 5000);

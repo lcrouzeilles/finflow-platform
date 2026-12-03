@@ -32,6 +32,13 @@ public class Account {
     @Column(nullable = false, length = 20)
     private AccountStatus status;
 
+    /**
+     * Incremented on every update. Primitive on purpose: Spring Data then
+     * keeps deciding new-vs-existing by the id, as before the column existed.
+     */
+    @Version
+    private long version;
+
     protected Account() {
     }
 

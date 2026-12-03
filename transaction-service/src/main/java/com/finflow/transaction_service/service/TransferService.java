@@ -7,7 +7,6 @@ import com.finflow.transaction_service.domain.outbox.OutboxEvent;
 import com.finflow.transaction_service.domain.transaction.Transaction;
 import com.finflow.transaction_service.domain.transaction.TransferRequest;
 import com.finflow.transaction_service.event.TransferCompletedEvent;
-import com.finflow.transaction_service.exception.AccountNotFoundException;
 import com.finflow.transaction_service.exception.IdempotencyKeyConflictException;
 import com.finflow.transaction_service.exception.InvalidTransferException;
 import com.finflow.transaction_service.repository.AccountRepository;
@@ -37,6 +36,7 @@ public class TransferService {
     private final OutboxEventRepository outboxEventRepository;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactionTemplate;
+    private final AccountLocker accountLocker;
 
     public TransferService(
             AccountRepository accountRepository,
@@ -44,7 +44,8 @@ public class TransferService {
             ApplicationEventPublisher eventPublisher,
             OutboxEventRepository outboxEventRepository,
             ObjectMapper objectMapper,
-            PlatformTransactionManager transactionManager
+            PlatformTransactionManager transactionManager,
+            AccountLocker accountLocker
     ) {
         this.accountRepository = accountRepository;
         this.transactionRepository = transactionRepository;
@@ -52,6 +53,7 @@ public class TransferService {
         this.outboxEventRepository = outboxEventRepository;
         this.objectMapper = objectMapper;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.accountLocker = accountLocker;
     }
 
     /**
@@ -100,19 +102,13 @@ public class TransferService {
             return replay(existingTransaction, request, requestingOwnerId);
         }
 
-        Account sourceAccount;
-        Account destinationAccount;
-
-        UUID sourceId = request.sourceAccountId();
-        UUID destinationId = request.destinationAccountId();
-
-        if (sourceId.compareTo(destinationId) < 0) {
-            sourceAccount = getAccountForUpdate(sourceId);
-            destinationAccount = getAccountForUpdate(destinationId);
-        } else {
-            destinationAccount = getAccountForUpdate(destinationId);
-            sourceAccount = getAccountForUpdate(sourceId);
-        }
+        // Both rows locked in a fixed order (see AccountLocker).
+        AccountLocker.LockedPair locked = accountLocker.lockForTransfer(
+                request.sourceAccountId(),
+                request.destinationAccountId()
+        );
+        Account sourceAccount = locked.source();
+        Account destinationAccount = locked.destination();
 
         // A concurrent request with the same key may have committed while
         // this one was waiting for the row locks. Re-check before debiting
@@ -380,10 +376,4 @@ public class TransferService {
         }
     }
 
-    private Account getAccountForUpdate(UUID accountId) {
-        return accountRepository.findByIdForUpdate(accountId)
-                .orElseThrow(() ->
-                        new AccountNotFoundException(accountId)
-                );
-    }
 }

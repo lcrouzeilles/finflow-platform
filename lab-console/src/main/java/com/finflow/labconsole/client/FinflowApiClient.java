@@ -122,6 +122,11 @@ public class FinflowApiClient {
         return call(HttpMethod.POST, "/transfers", body, Map.of("Idempotency-Key", idempotencyKey));
     }
 
+    public ApiCall withdraw(UUID accountId, BigDecimal amount, String idempotencyKey) {
+        return call(HttpMethod.POST, "/accounts/" + accountId + "/withdrawals", Map.of("amount", amount),
+                Map.of("Idempotency-Key", idempotencyKey));
+    }
+
     public ApiCall requestDeposit(UUID accountId, BigDecimal amount, String idempotencyKey) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("accountId", accountId);

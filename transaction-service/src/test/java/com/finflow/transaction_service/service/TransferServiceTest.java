@@ -67,7 +67,8 @@ class TransferServiceTest {
                 eventPublisher,
                 outboxEventRepository,
                 new ObjectMapper(),
-                new NoOpTransactionManager()
+                new NoOpTransactionManager(),
+                new AccountLocker(accountRepository)
         );
 
         sourceAccountId = UUID.randomUUID();
