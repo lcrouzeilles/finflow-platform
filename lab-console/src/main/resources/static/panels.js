@@ -5,6 +5,8 @@ export const CASE_PANELS = {
   default: { dashboard: 'finflow-lab-control', panels: [3, 4, 8, 9, 10, 11] },
   // Case 1: outbox backlog, Kafka lag and requests.
   1: { dashboard: 'finflow-lab-control', panels: [3, 4, 14, 13, 8, 10] },
+  // Case 2: Kafka lag (a blocked partition), statuses and requests.
+  2: { dashboard: 'finflow-lab-control', panels: [3, 4, 13, 14, 8, 10] },
   // Case 3: sagas by state (lab-control has none yet), requests and outbox.
   3: { dashboard: 'finflow-lab-control', panels: [3, 4, 14, 8, 10, 13] },
   // Case 4: statuses (409 and 422 for retries), latency and requests.

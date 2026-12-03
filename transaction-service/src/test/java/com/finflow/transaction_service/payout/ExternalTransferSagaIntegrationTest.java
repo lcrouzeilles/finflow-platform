@@ -132,6 +132,24 @@ class ExternalTransferSagaIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void aPayoutWithoutAnswerIsRequestedAgainAfterTheTimeout() {
+        UUID owner = UUID.randomUUID();
+        UUID account = funded(owner, "100.00");
+        ExternalTransfer started = start(owner, account, "10.00", "AR-3");
+        runSteps();
+        assertThat(state(started)).isEqualTo(ExternalTransfer.State.PAYOUT_REQUESTED);
+
+        // The answer never came (lost to the dead letter topic, say) and the timeout passed.
+        jdbc.update("UPDATE external_transfers SET next_attempt_at = now() WHERE id = ?", started.getId());
+        runSteps();
+
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM outbox_events WHERE aggregate_id = ? AND event_type = 'PAYOUT_REQUESTED'
+                """, Integer.class, started.getId())).isEqualTo(2);
+        assertThat(state(started)).isEqualTo(ExternalTransfer.State.PAYOUT_REQUESTED);
+    }
+
+    @Test
     void theSameKeyReturnsTheSameSaga() {
         UUID owner = UUID.randomUUID();
         UUID account = funded(owner, "100.00");
@@ -157,6 +175,7 @@ class ExternalTransferSagaIntegrationTest extends AbstractIntegrationTest {
     private PayoutRequestedEvent command(ExternalTransfer transfer) {
         String payload = jdbc.queryForObject("""
                 SELECT payload FROM outbox_events WHERE aggregate_id = ? AND event_type = 'PAYOUT_REQUESTED'
+                 ORDER BY created_at DESC LIMIT 1
                 """, String.class, transfer.getId());
         return objectMapper.readValue(payload, PayoutRequestedEvent.class);
     }

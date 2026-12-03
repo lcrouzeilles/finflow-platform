@@ -24,7 +24,7 @@ public interface ExternalTransferRepository extends JpaRepository<ExternalTransf
      */
     @Query(value = """
             SELECT * FROM external_transfers
-             WHERE state IN ('DEBITED', 'COMPENSATING') AND next_attempt_at <= now()
+             WHERE state IN ('DEBITED', 'PAYOUT_REQUESTED', 'COMPENSATING') AND next_attempt_at <= now()
              ORDER BY next_attempt_at
              LIMIT :limit
              FOR UPDATE SKIP LOCKED

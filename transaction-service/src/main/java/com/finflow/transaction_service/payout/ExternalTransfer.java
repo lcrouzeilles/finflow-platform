@@ -100,9 +100,23 @@ public class ExternalTransfer {
         return transfer;
     }
 
-    /** DEBITED -> PAYOUT_REQUESTED: the payout command is on its way. */
-    public void payoutRequested() {
+    /**
+     * DEBITED -> PAYOUT_REQUESTED: the payout command is on its way. If no
+     * answer arrives within {@code timeout} the orchestrator sends it again.
+     */
+    public void payoutRequested(Duration timeout) {
         move(State.DEBITED, State.PAYOUT_REQUESTED);
+        nextAttemptAt = Instant.now().plus(timeout);
+    }
+
+    /** Still PAYOUT_REQUESTED after the timeout: the command is sent again. */
+    public void payoutRequestResent(Duration timeout) {
+        if (state != State.PAYOUT_REQUESTED) {
+            throw new IllegalStateException("External transfer " + id + " is " + state + ", not PAYOUT_REQUESTED");
+        }
+        attempts++;
+        nextAttemptAt = Instant.now().plus(timeout);
+        updatedAt = Instant.now();
     }
 
     /** PAYOUT_REQUESTED -> COMPLETED: the bank paid the beneficiary. */

@@ -15,5 +15,10 @@ public interface ExternalBankClient {
      * @throws BankUnavailableException when there is no decision (timeout,
      *         connection failure, 5xx): the payout must be retried
      */
-    BankPayoutResult requestPayout(PayoutRequestedEvent payout);
+    default BankPayoutResult requestPayout(PayoutRequestedEvent payout) {
+        return requestPayout(payout, payout.externalTransferId().toString());
+    }
+
+    /** The same, with an explicit Idempotency-Key for the bank. */
+    BankPayoutResult requestPayout(PayoutRequestedEvent payout, String idempotencyKey);
 }

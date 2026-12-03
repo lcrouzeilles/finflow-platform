@@ -1,0 +1,15 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/payouts",
+    "bodyPatterns": [
+      { "matchesJsonPath": "$[?(@.beneficiaryAccount =~ /POISON.*/)]" }
+    ]
+  },
+  "response": {
+    "status": 500,
+    "headers": { "Content-Type": "application/json" },
+    "jsonBody": { "error": "internal error at the bank" }
+  }
+}

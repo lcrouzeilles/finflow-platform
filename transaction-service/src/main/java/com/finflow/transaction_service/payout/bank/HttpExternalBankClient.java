@@ -53,7 +53,7 @@ public class HttpExternalBankClient implements ExternalBankClient {
     }
 
     @Override
-    public BankPayoutResult requestPayout(PayoutRequestedEvent payout) {
+    public BankPayoutResult requestPayout(PayoutRequestedEvent payout, String idempotencyKey) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("payoutId", payout.externalTransferId());
         body.put("amount", payout.amount());
@@ -63,7 +63,7 @@ public class HttpExternalBankClient implements ExternalBankClient {
         try {
             return client.post()
                     .uri("/payouts")
-                    .header("Idempotency-Key", payout.externalTransferId().toString())
+                    .header("Idempotency-Key", idempotencyKey)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)
                     .exchange((request, response) -> {
