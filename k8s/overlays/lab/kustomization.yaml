@@ -31,6 +31,7 @@ configMapGenerator:
       - SPRING_DATA_REDIS_HOST=toxiproxy
       - SPRING_DATA_REDIS_PORT=16379
       - STRIPE_API_BASE=http://toxiproxy:18081
+      - FINFLOW_BANK_BASE_URL=http://toxiproxy:18082
   - name: prometheus-config
     behavior: replace
     files:

@@ -141,6 +141,21 @@ public class FinflowApiClient {
                 Map.of("amount", amount), Map.of("Idempotency-Key", idempotencyKey), true);
     }
 
+    /** Starts a transfer to another bank (202 Accepted; the saga runs asynchronously). */
+    public ApiCall startExternalTransfer(UUID sourceAccountId, BigDecimal amount, String beneficiaryAccount,
+                                         String idempotencyKey) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("sourceAccountId", sourceAccountId);
+        body.put("amount", amount);
+        body.put("beneficiaryBank", "Banco Lab");
+        body.put("beneficiaryAccount", beneficiaryAccount);
+        return call(HttpMethod.POST, "/external-transfers", body, Map.of("Idempotency-Key", idempotencyKey));
+    }
+
+    public ApiCall externalTransfer(UUID id) {
+        return call(HttpMethod.GET, "/external-transfers/" + id, null, Map.of());
+    }
+
     public ApiCall requestDeposit(UUID accountId, BigDecimal amount, String idempotencyKey) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("accountId", accountId);

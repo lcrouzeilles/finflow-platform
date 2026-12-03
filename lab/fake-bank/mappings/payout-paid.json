@@ -1,0 +1,12 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/payouts"
+  },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json" },
+    "body": "{\"status\": \"PAID\", \"payoutId\": \"{{jsonPath request.body '$.payoutId'}}\", \"reference\": \"BANK-{{randomValue length=10 type='ALPHANUMERIC'}}\"}"
+  }
+}

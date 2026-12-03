@@ -39,7 +39,7 @@ class AccountServiceIntegrationTest extends AbstractIntegrationTest {
 
     @BeforeEach
     void cleanDatabase() {
-        LedgerCleanup.deleteLedger(jdbcTemplate);
+        LedgerCleanup.deleteAccountDependents(jdbcTemplate);
         accountRepository.deleteAll();
         ownerRepository.deleteAll();
     }

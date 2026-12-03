@@ -95,6 +95,7 @@ if [ "$overlay" = lab ]; then
   configmap grafana-lab-dashboards --from-file=observability/grafana/lab/dashboards
   configmap toxiproxy-config --from-file=lab/toxiproxy.json
   configmap loki-config --from-file=observability/loki/loki.yaml
+  configmap fake-bank-mappings --from-file=lab/fake-bank/mappings
 else
   configmap prometheus-rules --from-file=observability/prometheus/alerts.yml
   configmap grafana-datasources --from-file=observability/grafana/provisioning/datasources/datasources.yaml
@@ -104,7 +105,8 @@ else
   # Back from the lab overlay: apply does not prune what it no longer lists.
   k -n "$namespace" delete deployment,daemonset,service,serviceaccount,role,rolebinding,configmap \
     -l app.kubernetes.io/part-of=finflow-lab --ignore-not-found
-  k -n "$namespace" delete configmap grafana-lab-dashboards toxiproxy-config loki-config --ignore-not-found
+  k -n "$namespace" delete configmap grafana-lab-dashboards toxiproxy-config loki-config fake-bank-mappings \
+    --ignore-not-found
 fi
 if [ "$overlay" != local ]; then
   configmap fake-stripe-mappings --from-file=perf/wiremock/mappings
@@ -135,7 +137,7 @@ fi
 if [ "$overlay" = lab ]; then
   for workload in deployment/toxiproxy deployment/postgres-exporter deployment/kafka-exporter \
                   deployment/redis-exporter deployment/loki daemonset/promtail \
-                  deployment/lab-console; do
+                  deployment/lab-console deployment/fake-bank; do
     k -n "$namespace" rollout status "$workload" --timeout=5m
   done
 fi

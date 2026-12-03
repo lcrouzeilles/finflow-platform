@@ -55,7 +55,7 @@ class TransferServiceIntegrationTest extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        LedgerCleanup.deleteLedger(jdbcTemplate);
+        LedgerCleanup.deleteAccountDependents(jdbcTemplate);
         transactionRepository.deleteAll();
         accountRepository.deleteAll();
         ownerRepository.deleteAll();

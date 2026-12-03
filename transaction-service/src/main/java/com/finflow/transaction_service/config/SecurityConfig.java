@@ -36,7 +36,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
                         // Authenticated by the Stripe-Signature header, not by a JWT.
                         .requestMatchers(HttpMethod.POST, "/webhooks/stripe").permitAll()
-                        .requestMatchers("/transfers/**", "/deposits/**")
+                        .requestMatchers("/transfers/**", "/deposits/**", "/external-transfers/**")
                         .hasAnyRole("USER", "ADMIN")
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         // Failure lab control; the routes exist only in the lab profile.

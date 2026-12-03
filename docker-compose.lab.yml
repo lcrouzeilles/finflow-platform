@@ -26,6 +26,8 @@ services:
       SPRING_DATA_REDIS_HOST: toxiproxy
       SPRING_DATA_REDIS_PORT: "16379"
       STRIPE_API_BASE: http://toxiproxy:18081
+      # The external bank of case 3 (payouts), also behind Toxiproxy.
+      FINFLOW_BANK_BASE_URL: http://toxiproxy:18082
     depends_on:
       toxiproxy:
         condition: service_started
@@ -61,6 +63,19 @@ services:
       - postgres
       - redis
       - fake-stripe
+      - fake-bank
+
+  # The other bank of case 3: pays any payout, except to beneficiary
+  # accounts starting with REJECT (lab/fake-bank/mappings). Its admin API
+  # (/__admin) lets scenarios inspect the payouts it received.
+  fake-bank:
+    image: wiremock/wiremock:3.13.1
+    container_name: finflow-fake-bank
+    command: [ "--global-response-templating", "--disable-banner" ]
+    ports:
+      - "127.0.0.1:${FAKE_BANK_PORT:-8483}:8080"
+    volumes:
+      - ./lab/fake-bank:/home/wiremock
 
   postgres-exporter:
     image: quay.io/prometheuscommunity/postgres-exporter:v0.18.1

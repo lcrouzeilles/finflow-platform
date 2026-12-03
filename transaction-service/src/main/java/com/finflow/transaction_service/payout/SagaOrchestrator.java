@@ -1,0 +1,132 @@
+package com.finflow.transaction_service.payout;
+
+import com.finflow.transaction_service.domain.outbox.OutboxEvent;
+import com.finflow.transaction_service.event.PayoutRequestedEvent;
+import com.finflow.transaction_service.repository.OutboxEventRepository;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Runs the steps of external-transfer sagas. The saga's state is in the
+ * database, so any instance can resume any saga after a crash; each step
+ * runs in one transaction with the saga row locked (FOR UPDATE SKIP LOCKED),
+ * so instances never run the same step twice.
+ *
+ * <ul>
+ *   <li>DEBITED: send the payout command, through the outbox in the same
+ *       transaction, and move to PAYOUT_REQUESTED.</li>
+ *   <li>COMPENSATING: refund the debit and move to FAILED.</li>
+ * </ul>
+ * A step that throws is retried later with exponential backoff.
+ *
+ * <p>Exports {@code finflow_saga_instances{state}}.
+ */
+@Component
+public class SagaOrchestrator {
+
+    public static final String PAYOUT_EVENT_TYPE = "PAYOUT_REQUESTED";
+    static final int MAX_STEPS_PER_RUN = 50;
+
+    private static final Logger log = LoggerFactory.getLogger(SagaOrchestrator.class);
+
+    private final ExternalTransferRepository transfers;
+    private final OutboxEventRepository outboxEventRepository;
+    private final SagaCompensation compensation;
+    private final ObjectMapper objectMapper;
+    private final TransactionTemplate transactionTemplate;
+    private final JdbcTemplate jdbc;
+
+    public SagaOrchestrator(
+            ExternalTransferRepository transfers,
+            OutboxEventRepository outboxEventRepository,
+            SagaCompensation compensation,
+            ObjectMapper objectMapper,
+            PlatformTransactionManager transactionManager,
+            JdbcTemplate jdbc,
+            MeterRegistry meterRegistry
+    ) {
+        this.transfers = transfers;
+        this.outboxEventRepository = outboxEventRepository;
+        this.compensation = compensation;
+        this.objectMapper = objectMapper;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.jdbc = jdbc;
+
+        for (ExternalTransfer.State state : ExternalTransfer.State.values()) {
+            Gauge.builder("finflow.saga.instances", this, self -> self.count(state))
+                    .description("External-transfer sagas by state")
+                    .tag("state", state.name())
+                    .register(meterRegistry);
+        }
+    }
+
+    @Scheduled(fixedDelayString = "${finflow.saga.poll-interval-ms:1000}")
+    public void runDueSteps() {
+        for (int i = 0; i < MAX_STEPS_PER_RUN; i++) {
+            if (!runOneStep()) {
+                return;
+            }
+        }
+    }
+
+    /** Runs the next due step, if any; returns whether there was one. */
+    public boolean runOneStep() {
+        UUID[] claimed = new UUID[1];
+        try {
+            Boolean ran = transactionTemplate.execute(status -> {
+                List<ExternalTransfer> due = transfers.claimDue(1);
+                if (due.isEmpty()) {
+                    return false;
+                }
+                ExternalTransfer transfer = due.getFirst();
+                claimed[0] = transfer.getId();
+                step(transfer);
+                return true;
+            });
+            return Boolean.TRUE.equals(ran);
+        } catch (RuntimeException e) {
+            if (claimed[0] == null) {
+                throw e;
+            }
+            UUID id = claimed[0];
+            log.warn("Saga step for external transfer {} failed, retrying later: {}", id, e.getMessage());
+            transactionTemplate.executeWithoutResult(status ->
+                    transfers.findByIdForUpdate(id).ifPresent(t -> t.retryLater(e.getMessage())));
+            return true;
+        }
+    }
+
+    private void step(ExternalTransfer transfer) {
+        switch (transfer.getState()) {
+            case DEBITED -> requestPayout(transfer);
+            case COMPENSATING -> compensation.compensate(transfer);
+            default -> log.warn("External transfer {} claimed in state {}", transfer.getId(), transfer.getState());
+        }
+    }
+
+    private void requestPayout(ExternalTransfer transfer) {
+        PayoutRequestedEvent command = new PayoutRequestedEvent(UUID.randomUUID(), transfer.getId(),
+                transfer.getAmount(), transfer.getCurrency(), transfer.getBeneficiaryBank(),
+                transfer.getBeneficiaryAccount());
+        outboxEventRepository.save(new OutboxEvent(command.eventId(), "EXTERNAL_TRANSFER", transfer.getId(),
+                PAYOUT_EVENT_TYPE, objectMapper.writeValueAsString(command)));
+        transfer.payoutRequested();
+    }
+
+    private double count(ExternalTransfer.State state) {
+        Long count = jdbc.queryForObject("SELECT count(*) FROM external_transfers WHERE state = ?",
+                Long.class, state.name());
+        return count == null ? 0 : count;
+    }
+}

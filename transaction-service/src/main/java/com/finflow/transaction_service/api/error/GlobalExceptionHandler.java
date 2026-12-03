@@ -10,6 +10,7 @@ import com.finflow.transaction_service.exception.OutboxEventNotFoundException;
 import com.finflow.transaction_service.exception.OutboxEventNotRetryableException;
 import com.finflow.transaction_service.exception.OwnerNotFoundException;
 import com.finflow.transaction_service.payment.service.DepositNotFoundException;
+import com.finflow.transaction_service.payout.ExternalTransferNotFoundException;
 import com.finflow.transaction_service.payment.service.InvalidDepositException;
 import com.finflow.transaction_service.payment.stripe.PaymentProviderException;
 import com.finflow.transaction_service.payment.stripe.PaymentProviderUnavailableException;
@@ -151,6 +152,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AccountNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleAccountNotFoundException(
             AccountNotFoundException exception,
+            HttpServletRequest request
+    ) {
+        return respond(HttpStatus.NOT_FOUND, exception.getMessage(), request);
+    }
+
+    @ExceptionHandler(ExternalTransferNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleExternalTransferNotFound(
+            ExternalTransferNotFoundException exception,
             HttpServletRequest request
     ) {
         return respond(HttpStatus.NOT_FOUND, exception.getMessage(), request);

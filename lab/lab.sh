@@ -81,6 +81,9 @@ case "$command" in
       keycloak_lab_users
     else
       compose up -d --build
+      # Toxiproxy reads lab/toxiproxy.json only at startup, and a changed
+      # mounted file does not recreate the container.
+      compose restart toxiproxy >/dev/null
       keycloak_lab_users
       echo
       echo "FinFlow lab is starting (the transaction service needs ~30s):"

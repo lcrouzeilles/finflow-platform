@@ -53,7 +53,7 @@ class TransferServiceRollbackTest extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        LedgerCleanup.deleteLedger(jdbcTemplate);
+        LedgerCleanup.deleteAccountDependents(jdbcTemplate);
         jdbcTemplate.update("DELETE FROM transactions");
         jdbcTemplate.update("DELETE FROM accounts");
         jdbcTemplate.update("DELETE FROM owners");
