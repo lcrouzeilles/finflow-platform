@@ -2,6 +2,7 @@ package com.finflow.transaction_service.domain.outbox;
 
 import com.finflow.transaction_service.service.OutboxEventClaimer;
 import com.finflow.transaction_service.service.OutboxEventPublisher;
+import com.finflow.transaction_service.service.OutboxPublishGate;
 import com.finflow.transaction_service.service.OutboxEventRelay;
 import com.finflow.transaction_service.service.OutboxEventStatusService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -93,7 +94,8 @@ class OutboxEventPublisherTracingTest {
                 statusService,
                 List.of(relay),
                 new SimpleMeterRegistry(),
-                observationRegistry
+                observationRegistry,
+                new OutboxPublishGate()
         );
     }
 

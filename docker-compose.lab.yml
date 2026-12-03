@@ -14,6 +14,9 @@
 
 services:
   transaction-service:
+    # crash.next-commit (case 1) kills the JVM on purpose; come back like an
+    # orchestrator would restart it.
+    restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: docker,lab
       # Database, cache and Stripe are reached through Toxiproxy so the lab

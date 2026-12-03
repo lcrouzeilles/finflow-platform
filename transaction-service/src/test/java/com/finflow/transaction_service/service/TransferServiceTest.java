@@ -64,9 +64,7 @@ class TransferServiceTest {
         transferService = new TransferService(
                 accountRepository,
                 transactionRepository,
-                eventPublisher,
-                outboxEventRepository,
-                new ObjectMapper(),
+                new OutboxTransferEventEmitter(outboxEventRepository, new ObjectMapper(), eventPublisher),
                 new NoOpTransactionManager(),
                 new AccountLocker(accountRepository)
         );

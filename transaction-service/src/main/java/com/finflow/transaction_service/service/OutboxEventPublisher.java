@@ -59,6 +59,7 @@ public class OutboxEventPublisher {
     private final OutboxEventStatusService statusService;
     private final Map<String, OutboxEventRelay> relays;
     private final ObservationRegistry observationRegistry;
+    private final OutboxPublishGate gate;
 
     private final Counter publishedCounter;
     private final Counter failedCounter;
@@ -70,7 +71,8 @@ public class OutboxEventPublisher {
             OutboxEventStatusService statusService,
             List<OutboxEventRelay> relays,
             MeterRegistry meterRegistry,
-            ObservationRegistry observationRegistry
+            ObservationRegistry observationRegistry,
+            OutboxPublishGate gate
     ) {
         this.claimer = claimer;
         this.statusService = statusService;
@@ -79,6 +81,7 @@ public class OutboxEventPublisher {
                 Function.identity()
         ));
         this.observationRegistry = observationRegistry;
+        this.gate = gate;
 
         this.publishedCounter = counter(meterRegistry, RESULT_PUBLISHED);
         this.failedCounter = counter(meterRegistry, RESULT_FAILED);
@@ -91,6 +94,9 @@ public class OutboxEventPublisher {
             fixedDelayString = "${finflow.outbox.poll-interval-ms:1000}"
     )
     public void publishBatch() {
+        if (!gate.isOpen()) {
+            return;
+        }
         // Keep draining while batches come back full: one batch per poll
         // caps throughput at BATCH_SIZE events per interval and instance,
         // far below the rate transfers can produce them. The bound keeps a

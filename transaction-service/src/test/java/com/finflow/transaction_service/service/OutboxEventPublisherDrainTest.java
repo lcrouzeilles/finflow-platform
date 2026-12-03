@@ -47,7 +47,8 @@ class OutboxEventPublisherDrainTest {
                 statusService,
                 List.of(relay),
                 new SimpleMeterRegistry(),
-                ObservationRegistry.NOOP
+                ObservationRegistry.NOOP,
+                new OutboxPublishGate()
         );
     }
 

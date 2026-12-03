@@ -1,20 +1,14 @@
 package com.finflow.transaction_service.service;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 import com.finflow.transaction_service.domain.account.Account;
-import com.finflow.transaction_service.domain.outbox.OutboxEvent;
 import com.finflow.transaction_service.domain.transaction.Transaction;
 import com.finflow.transaction_service.domain.transaction.TransferRequest;
-import com.finflow.transaction_service.event.TransferCompletedEvent;
 import com.finflow.transaction_service.exception.IdempotencyKeyConflictException;
 import com.finflow.transaction_service.exception.InvalidTransferException;
 import com.finflow.transaction_service.repository.AccountRepository;
-import com.finflow.transaction_service.repository.OutboxEventRepository;
 import com.finflow.transaction_service.repository.TransactionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -32,26 +26,20 @@ public class TransferService {
 
     private final AccountRepository accountRepository;
     private final TransactionRepository transactionRepository;
-    private final ApplicationEventPublisher eventPublisher;
-    private final OutboxEventRepository outboxEventRepository;
-    private final ObjectMapper objectMapper;
+    private final TransferEventEmitter transferEventEmitter;
     private final TransactionTemplate transactionTemplate;
     private final AccountLocker accountLocker;
 
     public TransferService(
             AccountRepository accountRepository,
             TransactionRepository transactionRepository,
-            ApplicationEventPublisher eventPublisher,
-            OutboxEventRepository outboxEventRepository,
-            ObjectMapper objectMapper,
+            TransferEventEmitter transferEventEmitter,
             PlatformTransactionManager transactionManager,
             AccountLocker accountLocker
     ) {
         this.accountRepository = accountRepository;
         this.transactionRepository = transactionRepository;
-        this.eventPublisher = eventPublisher;
-        this.outboxEventRepository = outboxEventRepository;
-        this.objectMapper = objectMapper;
+        this.transferEventEmitter = transferEventEmitter;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.accountLocker = accountLocker;
     }
@@ -132,31 +120,8 @@ public class TransferService {
 
         Transaction savedTransaction = transactionRepository.save(transaction);
 
-        // The outbox event ID travels inside the payload so consumers can
-        // deduplicate at-least-once deliveries; the transaction ID allows
-        // correlation with the ledger.
-        UUID eventId = UUID.randomUUID();
-
-        TransferCompletedEvent event = new TransferCompletedEvent(
-                eventId,
-                savedTransaction.getId(),
-                request.sourceAccountId(),
-                request.destinationAccountId()
-        );
-
-        OutboxEvent outboxEvent = new OutboxEvent(
-                eventId,
-                "TRANSACTION",
-                savedTransaction.getId(),
-                "TRANSFER_COMPLETED",
-                serializeEvent(event)
-        );
-
-        outboxEventRepository.save(outboxEvent);
-
-        // Kafka delivery goes through the outbox. The in-process event is
-        // still needed for the AFTER_COMMIT cache eviction listener.
-        eventPublisher.publishEvent(event);
+        // In this same transaction: the event commits with the transfer.
+        transferEventEmitter.emit(savedTransaction);
 
         log.info(
                 "Transfer recorded: transactionId={}, sourceAccountId={}, "
@@ -361,17 +326,6 @@ public class TransferService {
                 || !sameAmount) {
             throw new IdempotencyKeyConflictException(
                     "Idempotency-Key was already used with different transfer data"
-            );
-        }
-    }
-
-    private String serializeEvent(TransferCompletedEvent event) {
-        try {
-            return objectMapper.writeValueAsString(event);
-        } catch (JacksonException exception) {
-            throw new IllegalStateException(
-                    "Failed to serialize transfer completed event",
-                    exception
             );
         }
     }
